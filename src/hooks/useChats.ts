@@ -1,0 +1,186 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchChats, streamChat } from "../api/chat";
+import { GREETING } from "../data/chats";
+import type { Chat, Message, ToolCall } from "../types";
+
+const NEW_CHAT_TITLE = "Novi razgovor";
+
+function cityFrom(input: unknown): string | undefined {
+  if (typeof input === "object" && input !== null && "city" in input) {
+    return typeof input.city === "string" ? input.city : undefined;
+  }
+  return undefined;
+}
+
+function finishTool(
+  tools: ToolCall[],
+  name: string,
+  isError: boolean,
+): ToolCall[] {
+  const index = tools.findIndex(
+    (tool) => tool.name === name && tool.status === "running",
+  );
+  if (index === -1) return tools;
+  return tools.map((tool, i) =>
+    i === index ? { ...tool, status: isError ? "error" : "done" } : tool,
+  );
+}
+
+function greeting(): Message {
+  return { id: crypto.randomUUID(), role: "assistant", text: GREETING };
+}
+
+function newChat(): Chat {
+  return {
+    id: crypto.randomUUID(),
+    title: NEW_CHAT_TITLE,
+    messages: [greeting()],
+  };
+}
+
+function titleFrom(text: string): string {
+  return text.length > 40 ? text.slice(0, 40).trimEnd() + "…" : text;
+}
+
+export function useChats() {
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pendingChatIds, setPendingChatIds] = useState<Set<string>>(new Set());
+  const chatsRef = useRef(chats);
+
+  useEffect(() => {
+    chatsRef.current = chats;
+  }, [chats]);
+
+  // The server's database is the source of truth for saved conversations.
+  useEffect(() => {
+    let cancelled = false;
+    fetchChats()
+      .then((saved) => {
+        if (cancelled) return;
+        const loaded = saved.map((chat) => ({
+          ...chat,
+          messages: [greeting(), ...chat.messages],
+        }));
+        setChats(loaded.length > 0 ? loaded : [newChat()]);
+      })
+      .catch((error: unknown) => {
+        console.error("Učitavanje razgovora nije uspelo:", error);
+        if (!cancelled) setChats([newChat()]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const updateChat = useCallback(
+    (chatId: string, update: (chat: Chat) => Chat) => {
+      setChats((prev) =>
+        prev.map((chat) => (chat.id === chatId ? update(chat) : chat)),
+      );
+    },
+    [],
+  );
+
+  const setPending = useCallback((chatId: string, pending: boolean) => {
+    setPendingChatIds((prev) => {
+      const next = new Set(prev);
+      if (pending) next.add(chatId);
+      else next.delete(chatId);
+      return next;
+    });
+  }, []);
+
+  const createChat = useCallback((): string => {
+    const chat = newChat();
+    setChats((prev) => [chat, ...prev]);
+    return chat.id;
+  }, []);
+
+  const sendMessage = useCallback(
+    async (chatId: string, text: string) => {
+      const chat = chatsRef.current.find((c) => c.id === chatId);
+      if (!chat) return;
+
+      const userMessage: Message = {
+        id: crypto.randomUUID(),
+        role: "user",
+        text,
+      };
+      const assistantId = crypto.randomUUID();
+      const history = [...chat.messages, userMessage];
+      const title =
+        chat.title === NEW_CHAT_TITLE ? titleFrom(text) : chat.title;
+
+      updateChat(chatId, (c) => ({
+        ...c,
+        title,
+        messages: [
+          ...c.messages,
+          userMessage,
+          { id: assistantId, role: "assistant", text: "" },
+        ],
+      }));
+      setPending(chatId, true);
+
+      const patchAssistant = (patch: (m: Message) => Message) =>
+        updateChat(chatId, (c) => ({
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === assistantId ? patch(m) : m,
+          ),
+        }));
+
+      const startedAt = performance.now();
+      const elapsed = () => Math.round(performance.now() - startedAt);
+      let firstTextMs: number | undefined;
+
+      try {
+        await streamChat(chatId, title, history, (event) => {
+          if (event.type === "text") {
+            firstTextMs ??= elapsed();
+            const timing = { firstTextMs };
+            patchAssistant((m) => ({
+              ...m,
+              text: m.text + event.text,
+              timing,
+            }));
+          } else if (event.type === "tool_start") {
+            const tool: ToolCall = {
+              name: event.name,
+              detail: cityFrom(event.input),
+              status: "running",
+            };
+            patchAssistant((m) => ({
+              ...m,
+              tools: [...(m.tools ?? []), tool],
+            }));
+          } else if (event.type === "tool_end") {
+            patchAssistant((m) => ({
+              ...m,
+              tools: finishTool(m.tools ?? [], event.name, event.isError),
+            }));
+          }
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Nepoznata greška.";
+        patchAssistant((m) => ({
+          ...m,
+          text: m.text ? `${m.text}\n\n⚠️ ${message}` : `⚠️ ${message}`,
+          error: true,
+        }));
+      } finally {
+        const timing = { firstTextMs, totalMs: elapsed() };
+        patchAssistant((m) => ({ ...m, timing }));
+        setPending(chatId, false);
+      }
+    },
+    [updateChat, setPending],
+  );
+
+  return { chats, loading, pendingChatIds, createChat, sendMessage };
+}
