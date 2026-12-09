@@ -7,6 +7,12 @@ import { cases, type EvalCase } from "./cases.ts";
 /** Koliko puta puštamo svako pitanje. Menja se sa EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
 
+/** Samo pitanja čije ime sadrži ovaj tekst, npr. EVAL_FILTER=budžet */
+const FILTER = process.env.EVAL_FILTER?.toLowerCase();
+const selected = FILTER
+  ? cases.filter((c) => c.name.toLowerCase().includes(FILTER))
+  : cases;
+
 /** Jedan poziv alata koji je agent napravio tokom odgovora. */
 interface ToolCall {
   name: string;
@@ -88,10 +94,10 @@ function formatCalls(calls: ToolCall[]): string {
 
 const client = await connectTravelTools();
 try {
-  console.log(`Pokrećem ${cases.length} pitanja, svako ${RUNS} puta.\n`);
+  console.log(`Pokrećem ${selected.length} pitanja, svako ${RUNS} puta.\n`);
   const summary: { name: string; passed: number }[] = [];
 
-  for (const testCase of cases) {
+  for (const testCase of selected) {
     // Ista pitanja pokrećemo više puta jer model ne odgovara uvek isto.
     process.stdout.write(`${testCase.name} `);
     const results: RunResult[] = [];
