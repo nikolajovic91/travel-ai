@@ -3,6 +3,7 @@ import { runAgent } from "../agent/agent.ts";
 import { connectTravelTools } from "../agent/mcp-tools.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
 import { cases, type EvalCase } from "./cases.ts";
+import { judge } from "./judge.ts";
 
 /** Koliko puta puštamo svako pitanje. Menja se sa EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
@@ -40,18 +41,37 @@ function inputMatches(
   });
 }
 
-/** Vraća null ako je prošao, ili razlog zašto je pao. */
-function check(testCase: EvalCase, calls: ToolCall[]): string | null {
-  const { tool, input } = testCase.expect;
-  const allowed = Array.isArray(tool) ? tool : [tool];
-  const rightTool = calls.filter((call) => allowed.includes(call.name));
-  if (rightTool.length === 0) {
-    const called = calls.map((call) => call.name).join(", ") || "nijedan";
-    return `nije pozvao ${allowed.join(" ili ")} (pozvao: ${called})`;
+/**
+ * Vraća null ako je prošao, ili razlog zašto je pao.
+ * Prvo jeftine provere kodom, pa tek onda sudija (spor, i sam može da pogreši).
+ */
+async function check(
+  testCase: EvalCase,
+  calls: ToolCall[],
+  answer: string,
+): Promise<string | null> {
+  const { tool, input, noTools, judge: criterion } = testCase.expect;
+  const called = calls.map((call) => call.name).join(", ") || "nijedan";
+
+  if (noTools && calls.length > 0) {
+    return `nije smeo da zove alate (pozvao: ${called})`;
   }
-  if (input && !rightTool.some((call) => inputMatches(call.input, input))) {
-    const got = rightTool.map((call) => JSON.stringify(call.input)).join(" | ");
-    return `pogrešni argumenti: ${got}`;
+
+  if (tool) {
+    const allowed = Array.isArray(tool) ? tool : [tool];
+    const rightTool = calls.filter((call) => allowed.includes(call.name));
+    if (rightTool.length === 0) {
+      return `nije pozvao ${allowed.join(" ili ")} (pozvao: ${called})`;
+    }
+    if (input && !rightTool.some((call) => inputMatches(call.input, input))) {
+      const got = rightTool.map((call) => JSON.stringify(call.input)).join(" | ");
+      return `pogrešni argumenti: ${got}`;
+    }
+  }
+
+  if (criterion) {
+    const verdict = await judge(testCase.question, answer, criterion);
+    if (!verdict.pass) return `sudija: ${verdict.reason}`;
   }
   return null;
 }
@@ -78,7 +98,7 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
         if (event.type === "text") answer += event.text;
       },
     );
-    return { failure: check(testCase, calls), calls, answer };
+    return { failure: await check(testCase, calls, answer), calls, answer };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { failure: `agent je pukao: ${message}`, calls, answer };
