@@ -25,7 +25,7 @@ export async function judge(
 ): Promise<Verdict> {
   const prompt = `User question:\n${question}\n\nAssistant response:\n${answer}\n\nCriterion:\n${criterion}`;
 
-  const response = await ollamaModel(
+  const { response } = await ollamaModel(
     JUDGE_PROMPT,
     [{ role: "user", content: prompt }],
     [],

@@ -23,6 +23,20 @@ Posle prelaska aplikacije na engleski, sarma je sam od sebe prešao sa 2/5 na 3/
 
 **Pitanje:** *"You changed the system prompt. What do you do before anything else?"* Ponovo izmeriš sve, ne samo slučaj koji si ciljao.
 
+### Error analysis: čitaj razloge, ne samo brojeve
+Kad slučaj padne, pročitaj **zašto**: šta je model poslao i šta je odgovorio. Isti rezultat 2/3 može da znači da je izmena napravila novu grešku, ili da se javlja stara retka greška. Razvrstaj padove po tipu, pa popravljaj najčešći.
+
+**Iz projekta:** posle uvođenja `days`/`nights`, "Saturday to Tuesday" je bio 2/3. Razlog pada: model nije pozvao alat i pitao je "What year?". Isti tip pada postojao je i pre izmene, pa to nije regresija.
+
+**Kako reći:** *"A pass rate tells you that something is wrong; reading the failures tells you what. I group failures by type before I change anything."*
+
+### Pad u evalu nije uvek greška modela
+Kad eval padne, prvo proveri **čiji** je pad. Model može da pošalje savršene argumente, a da alat ne uspe jer spoljni API ne odgovori. Tada popravka nije u promptu, nego u alatu (retry, timeout) ili u evalu (da prijavi grešku alata posebno).
+
+**Iz projekta:** "Saturday for 5 days" 9/10. Model je poslao tačno `days: 5, startDay: "saturday"`, ali alat nije vratio datume, verovatno zato što Open-Meteo nije odgovorio. Zato eval sada ispisuje i šta je alat vratio.
+
+**Kako reći:** *"Before touching the prompt, I check whose failure it is: the model's, the tool's, or an external API's. They need different fixes."*
+
 ### Eval proverava ishod, ne implementaciju
 Eval je proveravao argumente `startDate`/`endDate`. Kad je model počeo da šalje `startDay: "saturday"`, eval bi pao iako je sve tačno. Sada proverava koje je datume prognoza stvarno pokrila.
 
@@ -66,6 +80,18 @@ Petlja je oko 80 linija: pozovi model, izvrši alate, vrati rezultate, ponovi. D
 
 **Pitanje:** *"Why didn't you use LangChain?"*
 **Kako reći:** *"The loop is about 80 lines, and I wanted every step visible and testable, including a fake model for tests. The trade-off is that retries, tracing and cost logging are on me. In a client's codebase that already uses LangChain, I'd work within it."*
+
+### Izbor modela iza jedne funkcije (provider)
+Agent petlja poziva `callModel()` i ne zna koji model radi. Izbor je u jednom fajlu ([provider.ts](../server/agent/provider.ts)), preko `AGENT_PROVIDER`. Tako se isti evali vrte na Ollami, Claude-u ili lažnom modelu, bez ijedne izmene u agentu.
+
+**Skupe stvari se uključuju eksplicitno.** Ključ samo *omogućava* Claude; `AGENT_PROVIDER=claude` se daje uz komandu, ne stoji u `.env`. Inače jednom ostavljen ključ tiho troši novac na svaki razgovor.
+
+**Kako reći:** *"Model choice is one switch at the edge, not scattered through the code. And anything that costs money is opt-in per run, never a default."*
+
+### Kako se računa cena poziva
+Odgovor vraća `usage.input_tokens` i `usage.output_tokens`; cena po milionu tokena je poznata unapred. Cena = `ulaz / 1e6 × ulazna cena + izlaz / 1e6 × izlazna cena`. Agent pravi više poziva po pitanju (model → alat → model), pa se sabira po pozivu. Izlazni tokeni su obično 5× skuplji od ulaznih.
+
+**Pitanje:** *"How would you estimate what this costs in production?"* Izmeri tokene po razgovoru na evalima, pomnoži cenom, pa očekivanim brojem razgovora dnevno.
 
 ### Kako uporediti framework i sopstveno rešenje
 Ne održavaju se dve verzije paralelno, jer se svaka izmena onda radi dvaput. Napravi se druga verzija **samo dela koji se poredi** (petlje), sa istim alatima i **istim evalima**. Uporede se pass rate, brzina i količina koda, rezultat ide u ADR, a eksperiment se zamrzne. (U planu: M10, LangGraph u Pythonu.)

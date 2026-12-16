@@ -1,6 +1,7 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { runAgent } from "../agent/agent.ts";
 import { connectTravelTools } from "../agent/mcp-tools.ts";
+import { onModelUsage, providerName } from "../agent/provider.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
 import { cases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
@@ -80,8 +81,11 @@ async function check(
     }
     if (dates && !rightTool.some((call) => coversDates(call.output, dates))) {
       const got = rightTool
-        .map((call) => datesIn(call.output))
-        .map((days) => (days.length ? `${days[0]}..${days.at(-1)}` : "no dates"))
+        .map((call) => {
+          const days = datesIn(call.output);
+          if (days.length) return `${days[0]}..${days.at(-1)}`;
+          return `no dates, tool said: ${call.output.slice(0, 150)}`;
+        })
         .join(" | ");
       return `wrong dates: expected ${dates.start}..${dates.end}, got ${got || "none"}`;
     }
@@ -131,8 +135,18 @@ function formatCalls(calls: ToolCall[]): string {
   );
 }
 
+// The judge runs on Ollama and is not counted: this is what the agent costs.
+const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+onModelUsage((call) => {
+  usage.inputTokens += call.inputTokens;
+  usage.outputTokens += call.outputTokens;
+  usage.costUsd += call.costUsd;
+});
+const startedAt = Date.now();
+
 const client = await connectTravelTools();
 try {
+  console.log(`Agent: ${providerName()}`);
   console.log(`Running ${selected.length} questions, each ${RUNS} times.\n`);
   const summary: { name: string; passed: number }[] = [];
 
@@ -168,6 +182,11 @@ try {
   const total = summary.reduce((sum, s) => sum + s.passed, 0);
   const max = summary.length * RUNS;
   console.log(`\nTotal: ${total}/${max} (${Math.round((100 * total) / max)}%)`);
+  const seconds = (Date.now() - startedAt) / 1000;
+  console.log(`Time: ${Math.round(seconds)} s, ${(seconds / max).toFixed(1)} s per run (judge included)`);
+  console.log(
+    `Agent tokens: ${usage.inputTokens} in, ${usage.outputTokens} out, cost $${usage.costUsd.toFixed(4)}`,
+  );
 } finally {
   await client.close();
 }

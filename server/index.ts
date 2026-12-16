@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import express from "express";
 
 import { runAgent, type AgentEvent } from "./agent/agent.ts";
+import { onModelUsage, providerName } from "./agent/provider.ts";
 import { connectTravelTools } from "./agent/mcp-tools.ts";
 import { teamAgent } from "./agent/team.ts";
 import { travelAgent } from "./agent/travel-agent.ts";
@@ -14,25 +15,12 @@ import {
 import { toMessageViews } from "./db/chat-view.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
-const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5";
-
-const SYSTEM_PROMPT = `You are an AI assistant for planning trips.
-
-You help users plan trips: destinations, flights, accommodation, day-by-day itineraries, budget, local transport, food, and practical advice (visas, weather, seasons, safety).
-
-Guidelines:
-- Reply in the language the user addresses you in (default: English, or Serbian in Latin script if user asks).
-- If key information is missing (number of people, dates, budget, departure point, interests), ask short follow-up questions before detailed planning.
-- Be specific: mention neighborhoods, landmarks, and approximate prices in euros. Clearly emphasize that prices are estimates and should be verified before booking.
-- You do not have access to booking systems or real-time data; do not make up flight prices, schedules, or availability.
-- For itineraries use a clear format with days and short bullet points.`;
 
 interface ChatRequestMessage {
   role: "user" | "assistant";
   text: string;
 }
 
-const client = new Anthropic();
 const travelTools = await connectTravelTools();
 
 const app = express();
@@ -93,92 +81,40 @@ app.post("/api/chat", async (req, res) => {
   const send = (event: Record<string, unknown>) =>
     res.write(JSON.stringify(event) + "\n");
 
-  if (!process.env.ANTHROPIC_API_KEY) {
-    try {
-      const onEvent = (event: AgentEvent) => send(event);
-
-      const mode = process.env.AGENT_MODE;
-      const agent =
-        mode === "team" || mode === "handoff"
-          ? await teamAgent(
-              travelTools,
-              onEvent,
-              typeof question.content === "string" ? question.content : "",
-              mode === "handoff",
-            )
-          : await travelAgent(travelTools);
-      await runAgent(agent, messages, onEvent);
-      saveNewMessages();
-      send({ type: "done" });
-    } catch (error) {
-      console.error("Agent error:", error);
-      send({ type: "error", message: "Agent failed to complete the response." });
-    } finally {
-      res.end();
-    }
-    return;
-  }
-
-  const stream = client.beta.messages.stream({
-    model: MODEL,
-    max_tokens: 16000,
-    output_config: { effort: "medium" },
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: SYSTEM_PROMPT,
-    messages,
-  });
-
-  // Stop generating (and billing) if the user closes the tab or navigates away.
-  res.on("close", () => {
-    if (!res.writableFinished) stream.abort();
-  });
-
   try {
-    let answer = "";
-    for await (const event of stream) {
-      if (
-        event.type === "content_block_delta" &&
-        event.delta.type === "text_delta"
-      ) {
-        answer += event.delta.text;
-        send({ type: "text", text: event.delta.text });
-      }
-    }
-    const final = await stream.finalMessage();
-    if (answer) {
-      messages.push({ role: "assistant", content: answer });
-      saveNewMessages();
-    }
-    if (final.stop_reason === "refusal") {
-      send({
-        type: "error",
-        message: "Assistant could not respond to this request.",
-      });
-    }
+    const onEvent = (event: AgentEvent) => send(event);
+
+    const mode = process.env.AGENT_MODE;
+    const agent =
+      mode === "team" || mode === "handoff"
+        ? await teamAgent(
+            travelTools,
+            onEvent,
+            typeof question.content === "string" ? question.content : "",
+            mode === "handoff",
+          )
+        : await travelAgent(travelTools);
+    await runAgent(agent, messages, onEvent);
+    saveNewMessages();
     send({ type: "done" });
   } catch (error) {
-    if (stream.aborted) return;
-    console.error("Claude API error:", error);
-    let message = "An error occurred communicating with the AI service.";
-    if (error instanceof Anthropic.AuthenticationError) {
-      message = "Invalid or missing ANTHROPIC_API_KEY on the server.";
-    } else if (error instanceof Anthropic.RateLimitError) {
-      message = "Too many requests — try again in a moment.";
-    } else if (error instanceof Anthropic.APIError) {
-      message = `AI service returned an error (${error.status}).`;
-    }
+    console.error("Agent error:", error);
+    const message =
+      error instanceof Anthropic.AuthenticationError
+        ? "The server has no valid Claude credentials."
+        : "Agent failed to complete the response.";
     send({ type: "error", message });
   } finally {
     res.end();
   }
 });
 
+onModelUsage((usage) => {
+  console.log(
+    `[${usage.model}] ${usage.inputTokens} in, ${usage.outputTokens} out, $${usage.costUsd.toFixed(5)}`,
+  );
+});
+
 app.listen(PORT, () => {
-  const llm = process.env.ANTHROPIC_API_KEY
-    ? `Claude API, model: ${MODEL}`
-    : process.env.AGENT_MODEL === "fake"
-      ? "fake model (AGENT_MODEL=fake)"
-      : `Ollama agent, model: ${process.env.OLLAMA_MODEL ?? "qwen3:8b"}`;
-  console.log(`API server listening on http://localhost:${PORT} (${llm})`);
+  console.log(`API server listening on http://localhost:${PORT} (${providerName()})`);
 });

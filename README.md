@@ -8,6 +8,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 
 - **Chat UI** (React + Vite) that streams answers and shows each tool call as it runs, plus how long the answer took.
 - **Agent loop** ([server/agent/agent.ts](server/agent/agent.ts)): the model calls tools until it can answer, capped at 5 steps.
+- **Model provider** ([server/agent/provider.ts](server/agent/provider.ts)): Ollama by default, the Claude API only when asked for (`AGENT_PROVIDER=claude`), or a scripted fake model. Every call logs its tokens and cost.
 - **MCP tool server** ([server/mcp/travel-server.ts](server/mcp/travel-server.ts)) with five tools, using the free [Open-Meteo](https://open-meteo.com/) API:
 
   | Tool | What it returns |
@@ -41,7 +42,7 @@ Requirements: Node 22+ and [Ollama](https://ollama.com/) with a small model (`ol
 
 ```bash
 npm install
-cp .env.example .env    # set OLLAMA_MODEL, optionally ANTHROPIC_API_KEY
+cp .env.example .env    # set OLLAMA_MODEL
 npm run db:push         # create the SQLite database in data/
 npm run dev             # web on http://localhost:5173, API on :3001
 ```
@@ -52,10 +53,10 @@ Settings (`.env`):
 |---|---|---|
 | `OLLAMA_MODEL` | `qwen3:8b` | Local model for the agent and the eval judge |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
-| `ANTHROPIC_API_KEY` | not set | If set, chat uses the Claude API (plain chat, no tools) instead of the agent |
-| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model when the key is set |
+| `AGENT_PROVIDER` | `ollama` | `claude` runs the agent on the Claude API; `fake` runs a scripted model, for testing without an LLM |
+| `ANTHROPIC_API_KEY` | not set | Claude credentials (or sign in with `ant auth login`). Only makes Claude available; it does not turn it on |
+| `ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model when `AGENT_PROVIDER=claude` |
 | `AGENT_MODE` | single agent | `team` or `handoff` |
-| `AGENT_MODEL` | Ollama | `fake` runs a scripted model, for testing without an LLM |
 | `PORT` | `3001` | API port |
 
 ## Tests and evals
@@ -64,7 +65,11 @@ Settings (`.env`):
 npm test                                  # unit tests, milliseconds, no LLM
 npm run eval                              # all eval cases, 3 runs each
 EVAL_RUNS=5 EVAL_FILTER=budget npm run eval   # 5 runs, only cases whose name contains "budget"
+AGENT_PROVIDER=claude npm run eval        # same evals with the agent on Claude Haiku 5.5 (costs money)
+AGENT_PROVIDER=claude ANTHROPIC_MODEL=claude-sonnet-5-5 npm run eval
 ```
+
+The eval ends with the time per run and the agent's tokens and cost. The LLM judge always runs on Ollama and is not counted.
 
 Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can check which tool was called, its arguments, the dates a forecast covered, that no tool was called, and a criterion for the LLM judge ([judge.ts](server/evals/judge.ts)).
 
@@ -79,6 +84,7 @@ Each case runs several times because the model does not answer the same way ever
 | 2026-12-16 | gemma4 | New case "weather Saturday for 5 days" | 0/3: the model guessed the end day |
 | 2026-12-16 | gemma4 | Trip length resolved in code (`days`, `nights`) | 4 weather cases, 1 run each: all pass |
 | 2026-12-16 | gemma4 | **Baseline**, full run | **35/36 (97%)**; "weather Saturday to Tuesday" 2/3 |
+| 2026-12-16 | gemma4 | Prompt rule: weekday names mean the coming days, never ask for the year | Saturday cases, 10 runs each: 10/10 and 9/10 (the one failure was the weather API, not the model) |
 
 ## Project layout
 

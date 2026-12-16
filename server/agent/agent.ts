@@ -1,7 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { fakeModel, type ModelResponse } from "./fake-model.ts";
 import type { ToolOutput } from "./mcp-tools.ts";
-import { ollamaModel } from "./ollama-model.ts";
+import { callModel } from "./provider.ts";
 
 export interface AgentSetup {
   system: string;
@@ -11,7 +10,6 @@ export interface AgentSetup {
 }
 
 const MAX_STEPS = 5;
-const USE_FAKE_MODEL = process.env.AGENT_MODEL === "fake";
 
 export type AgentEvent =
   | { type: "text"; text: string }
@@ -34,15 +32,7 @@ export async function runAgent(
       onEvent({ type: "text", text: separator + delta });
     };
 
-    let response: ModelResponse;
-    if (USE_FAKE_MODEL) {
-      response = fakeModel(messages);
-      for (const block of response.content) {
-        if (block.type === "text") onText(block.text);
-      }
-    } else {
-      response = await ollamaModel(agent.system, messages, agent.tools, onText);
-    }
+    const response = await callModel(agent.system, messages, agent.tools, onText);
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "max_tokens") {
