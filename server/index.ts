@@ -16,16 +16,16 @@ import { toMessageViews } from "./db/chat-view.ts";
 const PORT = Number(process.env.PORT ?? 3001);
 const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5";
 
-const SYSTEM_PROMPT = `Ti si AI asistent za planiranje putovanja.
+const SYSTEM_PROMPT = `You are an AI assistant for planning trips.
 
-Pomažeš korisnicima da isplaniraju putovanja: destinacije, letove, smeštaj, itinerere po danima, budžet, lokalni prevoz, hranu i praktične savete (vize, vreme, sezona, bezbednost).
+You help users plan trips: destinations, flights, accommodation, day-by-day itineraries, budget, local transport, food, and practical advice (visas, weather, seasons, safety).
 
-Smernice:
-- Odgovaraj na jeziku na kom ti se korisnik obraća (podrazumevano srpski, latinica).
-- Ako nedostaju ključne informacije (broj osoba, datumi, budžet, polazište, interesovanja), postavi kratka dodatna pitanja pre detaljnog plana.
-- Budi konkretan: navedi kvartove, znamenitosti i okvirne cene u evrima. Jasno naglasi da su cene okvirne i da ih treba proveriti pre rezervacije.
-- Nemaš pristup rezervacionim sistemima ni podacima u realnom vremenu; ne izmišljaj tačne cene letova, redove vožnje ni dostupnost.
-- Za itinerere koristi pregledan format sa danima i kratkim stavkama.`;
+Guidelines:
+- Reply in the language the user addresses you in (default: English, or Serbian in Latin script if user asks).
+- If key information is missing (number of people, dates, budget, departure point, interests), ask short follow-up questions before detailed planning.
+- Be specific: mention neighborhoods, landmarks, and approximate prices in euros. Clearly emphasize that prices are estimates and should be verified before booking.
+- You do not have access to booking systems or real-time data; do not make up flight prices, schedules, or availability.
+- For itineraries use a clear format with days and short bullet points.`;
 
 interface ChatRequestMessage {
   role: "user" | "assistant";
@@ -73,7 +73,7 @@ app.post("/api/chat", async (req, res) => {
   );
   const question = textHistory.at(-1);
   if (!question || question.role !== "user") {
-    res.status(400).json({ error: "Nema korisničke poruke." });
+    res.status(400).json({ error: "No user message." });
     return;
   }
 
@@ -83,7 +83,7 @@ app.post("/api/chat", async (req, res) => {
   const messages = saved.length > 0 ? [...saved, question] : textHistory;
   const saveNewMessages = () => {
     if (!chatId) return;
-    saveChat(chatId, body.title ?? "Razgovor");
+    saveChat(chatId, body.title ?? "Conversation");
     appendMessages(chatId, messages.slice(saved.length));
   };
 
@@ -112,7 +112,7 @@ app.post("/api/chat", async (req, res) => {
       send({ type: "done" });
     } catch (error) {
       console.error("Agent error:", error);
-      send({ type: "error", message: "Agent nije uspeo da završi odgovor." });
+      send({ type: "error", message: "Agent failed to complete the response." });
     } finally {
       res.end();
     }
@@ -153,20 +153,20 @@ app.post("/api/chat", async (req, res) => {
     if (final.stop_reason === "refusal") {
       send({
         type: "error",
-        message: "Asistent nije mogao da odgovori na ovaj zahtev.",
+        message: "Assistant could not respond to this request.",
       });
     }
     send({ type: "done" });
   } catch (error) {
     if (stream.aborted) return;
     console.error("Claude API error:", error);
-    let message = "Došlo je do greške pri komunikaciji sa AI servisom.";
+    let message = "An error occurred communicating with the AI service.";
     if (error instanceof Anthropic.AuthenticationError) {
-      message = "Neispravan ili nedostajući ANTHROPIC_API_KEY na serveru.";
+      message = "Invalid or missing ANTHROPIC_API_KEY on the server.";
     } else if (error instanceof Anthropic.RateLimitError) {
-      message = "Previše zahteva — pokušaj ponovo za par trenutaka.";
+      message = "Too many requests — try again in a moment.";
     } else if (error instanceof Anthropic.APIError) {
-      message = `AI servis je vratio grešku (${error.status}).`;
+      message = `AI service returned an error (${error.status}).`;
     }
     send({ type: "error", message });
   } finally {
@@ -178,7 +178,7 @@ app.listen(PORT, () => {
   const llm = process.env.ANTHROPIC_API_KEY
     ? `Claude API, model: ${MODEL}`
     : process.env.AGENT_MODEL === "fake"
-      ? "lažni model (AGENT_MODEL=fake)"
+      ? "fake model (AGENT_MODEL=fake)"
       : `Ollama agent, model: ${process.env.OLLAMA_MODEL ?? "qwen3:8b"}`;
-  console.log(`API server sluša na http://localhost:${PORT} (${llm})`);
+  console.log(`API server listening on http://localhost:${PORT} (${llm})`);
 });

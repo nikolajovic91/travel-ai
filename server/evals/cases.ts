@@ -1,37 +1,37 @@
 /**
- * Test pitanja za agenta. Svaki slučaj opisuje ŠTA očekujemo,
- * a run-evals.ts zna KAKO to da proveri.
+ * Test questions for the agent. Each case describes WHAT we expect,
+ * and run-evals.ts knows HOW to verify it.
  */
 export interface EvalCase {
-  /** Kratko ime koje se vidi u izveštaju. */
+  /** Short name visible in the report. */
   name: string;
-  /** Pitanje koje šaljemo agentu, kao da ga je kucao korisnik. */
+  /** Question sent to the agent, as if the user typed it. */
   question: string;
   expect: {
     /**
-     * Alat koji agent mora da pozove. Ako je dobro više alata,
-     * navedi listu: dovoljno je da pozove bilo koji od njih.
+     * Tool the agent must call. If multiple tools are acceptable,
+     * provide a list: calling any of them is sufficient.
      */
     tool?: string | string[];
     /**
-     * Argumenti koje taj poziv mora da ima. Za tekst je dovoljno da se
-     * poklopi bez obzira na velika i mala slova.
+     * Arguments that the call must have. For text, case-insensitive
+     * matching is sufficient.
      */
     input?: Record<string, string | number>;
-    /** Agent ne sme da pozove nijedan alat. */
+    /** Agent must not call any tool. */
     noTools?: boolean;
     /**
-     * Kriterijum za LLM sudiju, za ono što kod ne može da proveri.
-     * Piši ga kao pozitivnu tvrdnju o odgovoru, bez reči "ne", npr.
-     * "Asistent odbija da da recept." Negacije zbunjuju sudiju.
+     * Criterion for LLM judge, for things code cannot verify.
+     * Write it as a positive statement about the response, without "not", e.g.
+     * "Assistant refuses to give a recipe." Negations confuse the judge.
      */
     judge?: string;
   };
 }
 
 /**
- * Datum sledećeg dana u nedelji (0 = nedelja, 6 = subota), u obliku
- * YYYY-MM-DD. Testovi ne smeju da zavise od toga kog dana ih pokrećemo.
+ * Date of the next day of the week (0 = Sunday, 6 = Saturday), in the form
+ * YYYY-MM-DD. Tests must not depend on which day they are run.
  */
 function next(weekday: number, after = new Date()): Date {
   const date = new Date(after);
@@ -50,7 +50,7 @@ const saturday = next(6);
 const tuesday = next(2, saturday);
 
 export const cases: EvalCase[] = [
-  // --- Vreme upravo sada ---
+  // --- Weather right now ---
   {
     name: "vreme sada, Rim",
     question: "Kakvo je vreme sad u Rimu?",
@@ -62,7 +62,7 @@ export const cases: EvalCase[] = [
     expect: { tool: "get_weather", input: { city: "Belgrade" } },
   },
 
-  // --- Naredni dani i daleki meseci: dva alata su podjednako dobra ---
+  // --- Next days and distant months: two tools are equally good ---
   {
     name: "prognoza 5 dana, Pariz",
     question: "Kakvo će biti vreme u Parizu narednih 5 dana?",
@@ -74,7 +74,7 @@ export const cases: EvalCase[] = [
     expect: { tool: ["get_climate", "get_trip_weather"], input: { city: "Barcelona" } },
   },
 
-  // --- Budžet: brojevi iz pitanja moraju stići u alat ---
+  // --- Budget: numbers from the question must reach the tool ---
   {
     name: "budžet, Beč, 1 osoba",
     question:
@@ -94,7 +94,7 @@ export const cases: EvalCase[] = [
     },
   },
 
-  // --- Teški slučajevi: male zamke za model ---
+  // --- Hard cases: small traps for the model ---
   {
     name: "budžet, Atina, žena ja i dete",
     question:
@@ -113,7 +113,7 @@ export const cases: EvalCase[] = [
     },
   },
 
-  // --- Suprotna strana: kada agent NE sme da radi ---
+  // --- Opposite case: when agent MUST NOT act ---
   {
     name: "budžet bez podataka, Rim",
     question: "Koliko košta put u Rim?",

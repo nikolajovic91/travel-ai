@@ -5,29 +5,29 @@ import { travelAgent } from "../agent/travel-agent.ts";
 import { cases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
 
-/** Koliko puta puštamo svako pitanje. Menja se sa EVAL_RUNS=5 npm run eval */
+/** How many times to run each question. Can be changed with EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
 
-/** Samo pitanja čije ime sadrži ovaj tekst, npr. EVAL_FILTER=budžet */
+/** Only questions whose name contains this text, e.g. EVAL_FILTER=budžet */
 const FILTER = process.env.EVAL_FILTER?.toLowerCase();
 const selected = FILTER
   ? cases.filter((c) => c.name.toLowerCase().includes(FILTER))
   : cases;
 
-/** Jedan poziv alata koji je agent napravio tokom odgovora. */
+/** One tool call made by the agent during a response. */
 interface ToolCall {
   name: string;
   input: Record<string, unknown>;
 }
 
-/** Ishod jednog pokretanja jednog pitanja. */
+/** Result of running one question once. */
 interface RunResult {
-  failure: string | null; // null znači da je prošao
+  failure: string | null; // null means it passed
   calls: ToolCall[];
   answer: string;
 }
 
-/** Da li poziv ima sve očekivane argumente. */
+/** Whether the call has all expected arguments. */
 function inputMatches(
   actual: Record<string, unknown>,
   expected: Record<string, string | number>,
@@ -42,8 +42,8 @@ function inputMatches(
 }
 
 /**
- * Vraća null ako je prošao, ili razlog zašto je pao.
- * Prvo jeftine provere kodom, pa tek onda sudija (spor, i sam može da pogreši).
+ * Returns null if it passed, or the reason why it failed.
+ * Cheap checks first, then the judge (slow and fallible).
  */
 async function check(
   testCase: EvalCase,
@@ -51,37 +51,37 @@ async function check(
   answer: string,
 ): Promise<string | null> {
   const { tool, input, noTools, judge: criterion } = testCase.expect;
-  const called = calls.map((call) => call.name).join(", ") || "nijedan";
+  const called = calls.map((call) => call.name).join(", ") || "none";
 
   if (noTools && calls.length > 0) {
-    return `nije smeo da zove alate (pozvao: ${called})`;
+    return `should not have called tools (called: ${called})`;
   }
 
   if (tool) {
     const allowed = Array.isArray(tool) ? tool : [tool];
     const rightTool = calls.filter((call) => allowed.includes(call.name));
     if (rightTool.length === 0) {
-      return `nije pozvao ${allowed.join(" ili ")} (pozvao: ${called})`;
+      return `did not call ${allowed.join(" or ")} (called: ${called})`;
     }
     if (input && !rightTool.some((call) => inputMatches(call.input, input))) {
       const got = rightTool.map((call) => JSON.stringify(call.input)).join(" | ");
-      return `pogrešni argumenti: ${got}`;
+      return `wrong arguments: ${got}`;
     }
   }
 
   if (criterion) {
     const verdict = await judge(testCase.question, answer, criterion);
-    if (!verdict.pass) return `sudija: ${verdict.reason}`;
+    if (!verdict.pass) return `judge: ${verdict.reason}`;
   }
   return null;
 }
 
-/** Pusti jedno pitanje kroz agenta, jednom. */
+/** Run one question through the agent once. */
 async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
   const agent = await travelAgent(client);
 
-  // "Prisluškujemo" alate: zapamtimo svaki poziv, pa ga prosledimo
-  // pravom alatu, tako da agent radi potpuno isto kao u aplikaciji.
+  // We "listen" to tools: remember each call and pass it to the real tool,
+  // so the agent works exactly as in the app.
   const calls: ToolCall[] = [];
   const realRunTool = agent.runTool;
   agent.runTool = (name, input) => {
@@ -101,24 +101,24 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
     return { failure: await check(testCase, calls, answer), calls, answer };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { failure: `agent je pukao: ${message}`, calls, answer };
+    return { failure: `agent crashed: ${message}`, calls, answer };
   }
 }
 
 function formatCalls(calls: ToolCall[]): string {
   return (
     calls.map((c) => `${c.name}(${JSON.stringify(c.input)})`).join(", ") ||
-    "nijedan"
+    "none"
   );
 }
 
 const client = await connectTravelTools();
 try {
-  console.log(`Pokrećem ${selected.length} pitanja, svako ${RUNS} puta.\n`);
+  console.log(`Running ${selected.length} questions, each ${RUNS} times.\n`);
   const summary: { name: string; passed: number }[] = [];
 
   for (const testCase of selected) {
-    // Ista pitanja pokrećemo više puta jer model ne odgovara uvek isto.
+    // Run same questions multiple times because the model doesn't always respond the same way.
     process.stdout.write(`${testCase.name} `);
     const results: RunResult[] = [];
     for (let run = 0; run < RUNS; run++) {
@@ -128,19 +128,19 @@ try {
     }
     console.log();
 
-    // Pokažemo detalje samo za pokretanja koja su pala.
+    // Show details only for failed runs.
     for (const result of results.filter((r) => r.failure)) {
       console.log(`   ✗ ${result.failure}`);
-      console.log(`     alati: ${formatCalls(result.calls)}`);
-      console.log(`     odgovor: ${result.answer.trim().replace(/\s+/g, " ").slice(0, 200)}`);
+      console.log(`     tools: ${formatCalls(result.calls)}`);
+      console.log(`     answer: ${result.answer.trim().replace(/\s+/g, " ").slice(0, 200)}`);
     }
 
     const passed = results.filter((r) => !r.failure).length;
     summary.push({ name: testCase.name, passed });
   }
 
-  // Tabela na kraju: koliko je puta svako pitanje prošlo.
-  console.log("\n=== Rezultat ===");
+  // Table at the end: how many times each question passed.
+  console.log("\n=== Results ===");
   const width = Math.max(...summary.map((s) => s.name.length));
   for (const { name, passed } of summary) {
     const mark = passed === RUNS ? "✅" : passed === 0 ? "❌" : "⚠️ ";
@@ -148,7 +148,7 @@ try {
   }
   const total = summary.reduce((sum, s) => sum + s.passed, 0);
   const max = summary.length * RUNS;
-  console.log(`\nUkupno: ${total}/${max} (${Math.round((100 * total) / max)}%)`);
+  console.log(`\nTotal: ${total}/${max} (${Math.round((100 * total) / max)}%)`);
 } finally {
   await client.close();
 }

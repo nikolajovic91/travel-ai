@@ -11,7 +11,7 @@ interface Expert {
   mcpTools: string[];
 }
 
-const RULES = "Odgovaraj kratko, na srpskom jeziku, latinicom.";
+const RULES = "Answer briefly, in English.";
 
 function questionTool(name: string, description: string): Anthropic.Tool {
   return {
@@ -23,7 +23,7 @@ function questionTool(name: string, description: string): Anthropic.Tool {
         question: {
           type: "string",
           description:
-            "Celo pitanje sa svim podacima koje je korisnik dao: grad, datumi ili mesec, broj osoba i noći, i cene koje već zna. Stručnjak ne vidi razgovor.",
+            "Full question with all data the user provided: city, dates or month, number of people and nights, and prices they already know. The expert does not see the conversation.",
         },
       },
       required: ["question"],
@@ -35,45 +35,45 @@ const EXPERTS: Expert[] = [
   {
     tool: questionTool(
       "ask_weather_expert",
-      "Pitaj stručnjaka za vreme: trenutno vreme, prognozu do 16 dana ili prosečnu klimu za mesec.",
+      "Ask weather expert: current weather, forecast up to 16 days, or average climate for a month.",
     ),
-    system: `Ti si stručnjak za vreme. ${RULES}
-Podatke uvek uzimaj iz alata, ne iz pamćenja.
-Za vreme tokom putovanja pozovi get_trip_weather sa datumima putovanja, a za vreme upravo sada get_weather.
-Ako je poznat samo mesec, pošalji prvi i poslednji dan tog meseca. Ako je taj mesec ove godine već prošao, uzmi sledeću godinu.
-Ako alat vrati prosečnu klimu, reci korisniku da je to prosek, a ne prognoza.`,
+    system: `You are a weather expert. ${RULES}
+Always get data from tools, not memory.
+For weather during a trip call get_trip_weather with travel dates. For weather right now call get_weather.
+If only a month is known, send first and last day of that month. If that month this year has passed, use next year.
+If the tool returns average climate, tell the user it's an average, not a forecast.`,
     mcpTools: ["get_weather", "get_trip_weather"],
   },
   {
     tool: questionTool(
       "ask_budget_expert",
-      "Pitaj stručnjaka za budžet: koliko košta put za dati broj osoba i noći.",
+      "Ask budget expert: how much does a trip cost for the given number of people and nights.",
     ),
-    system: `Ti si stručnjak za troškove putovanja. ${RULES}
-Ukupan iznos uvek računaj alatom.
-Broj putnika prebroj iz poruke korisnika. Primeri: "nas dvoje" su 2 osobe, "žena, ja i dete" su 3 osobe, "ja i dva prijatelja" su 3 osobe.
-Ako su poznati datumi, pošalji checkIn i checkOut i ne računaj noći sam. Ako datumi nisu poznati, pošalji broj noći koji je korisnik rekao.
-Cene koje je korisnik dao prosledi tačno takve. Ako je dao ukupnu cenu leta ili smeštaja, koristi flightTotal ili hotelTotal.
-Za hranu i aktivnosti, i za druge cene koje korisnik nije dao, uvek pošalji svoju procenu i reci da je to procena. Polje budget šalji samo ako je korisnik naveo svoj budžet.`,
+    system: `You are a travel cost expert. ${RULES}
+Always calculate total cost with the tool.
+Count the number of travelers from the user's message. Examples: "the two of us" is 2 people, "my wife, me and our child" is 3 people, "me and two friends" is 3 people.
+If dates are known, send checkIn and checkOut and don't calculate nights yourself. If dates are unknown, send the number of nights the user mentioned.
+Pass prices the user gave exactly as they are. If they gave a total flight or accommodation price, use flightTotal or hotelTotal.
+For food and activities, and for other costs the user didn't specify, always send your estimate and say it's an estimate. Only send budget field if the user mentioned their budget.`,
     mcpTools: ["estimate_budget"],
   },
 ];
 
 function coordinatorPrompt(): string {
-  return `Ti si koordinator tima za planiranje putovanja. ${RULES}
+  return `You are a travel planning team coordinator. ${RULES}
 ${calendarText()}
-Sam nemaš podatke. Za vreme pitaj stručnjaka za vreme, a za cene stručnjaka za budžet.
-Stručnjaci ne vide razgovor, zato im prosledi sve što je korisnik rekao: datume, broj osoba i noći i cene koje već zna.
-Kad dobiješ njihove odgovore, spoji ih u jedan kratak odgovor korisniku.`;
+You have no data yourself. Ask the weather expert for weather, the budget expert for costs.
+Experts don't see the conversation, so pass them everything the user said: dates, number of people and nights, and prices they already know.
+When you get their responses, combine them into one short answer for the user.`;
 }
 
 function handoffPrompt(): string {
-  return `Ti si dispečer tima za planiranje putovanja. ${RULES}
+  return `You are a travel planning team dispatcher. ${RULES}
 ${calendarText()}
-Stručnjaci odgovaraju korisniku direktno, ti samo prosleđuješ pitanja.
-Stručnjaci ne vide razgovor, zato im prosledi sve što je korisnik rekao: datume, broj osoba i noći i cene koje već zna.
-U jednom istom odgovoru pozovi sve stručnjake koji su potrebni: za vreme stručnjaka za vreme, a za cene stručnjaka za budžet.
-Ako pitanje nema veze sa vremenom ni cenama, odgovori sam.`;
+Experts answer the user directly, you just pass their questions.
+Experts don't see the conversation, so pass them everything the user said: dates, number of people and nights, and prices they already know.
+In one single response, call all experts that are needed: weather expert for weather, budget expert for costs.
+If the question has nothing to do with weather or costs, answer yourself.`;
 }
 
 async function askExpert(
@@ -92,7 +92,7 @@ async function askExpert(
       expert.mcpTools.includes(name)
         ? runMcpTool(client, name, input)
         : Promise.resolve({
-            text: `Alat ${name} nije dostupan.`,
+            text: `Tool ${name} is not available.`,
             isError: true,
           }),
   };
@@ -101,7 +101,7 @@ async function askExpert(
   try {
     // Small models drop details when they retell a question, so the expert
     // also gets the user's own words.
-    const task = `Korisnik je napisao: "${userMessage}"\n\nTvoj zadatak: ${question}`;
+    const task = `The user wrote: "${userMessage}"\n\nYour task: ${question}`;
     await runAgent(setup, [{ role: "user", content: task }], (event) => {
       if (event.type === "text") {
         showText(texts.length === 0 ? `\n\n${event.text}` : event.text);
@@ -113,7 +113,7 @@ async function askExpert(
     return { text: texts.join(""), isError: false };
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Nepoznata greška.";
+      error instanceof Error ? error.message : "Unknown error.";
     return { text: message, isError: true };
   }
 }
@@ -142,7 +142,7 @@ export async function teamAgent(
       const expert = EXPERTS.find((item) => item.tool.name === name);
       if (!expert) {
         return Promise.resolve({
-          text: `Nepoznat alat ${name}.`,
+          text: `Unknown tool ${name}.`,
           isError: true,
         });
       }

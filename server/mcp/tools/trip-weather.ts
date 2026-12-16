@@ -34,7 +34,7 @@ async function getTripWeather(
   endDate: string,
 ): Promise<string> {
   if (endDate < startDate) {
-    throw new Error("Poslednji dan putovanja je pre prvog dana.");
+    throw new Error("Trip end date is before the start date.");
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -47,7 +47,7 @@ async function getTripWeather(
     monthsBetween(startDate, endDate).map((month) => getClimate(city, month)),
   );
   return [
-    `Period ${startDate} do ${endDate} nije u narednih ${FORECAST_DAYS} dana, pa prognoza ne postoji. Ovo je prosečna klima za taj period, ne prognoza:`,
+    `Period ${startDate} to ${endDate} is not within the next ${FORECAST_DAYS} days, so no forecast available. This is average climate for that period, not a forecast:`,
     ...climates,
   ].join("\n");
 }
@@ -57,20 +57,20 @@ export function registerTripWeatherTool(server: McpServer) {
     "get_trip_weather",
     {
       description:
-        "Vraća vreme za period putovanja. Sam bira izvor: za datume u narednih 16 dana daje prognozu po danima, a za kasnije datume prosečnu klimu za te mesece. Koristi za svako pitanje o vremenu tokom putovanja.",
+        "Returns weather for a trip period. Automatically chooses source: for dates within next 16 days gives day-by-day forecast, for later dates gives average climate for those months. Use for any question about weather during a trip.",
       inputSchema: {
         city: z
           .string()
           .describe(
-            "Naziv konkretnog grada na engleskom, u osnovnom obliku, npr. Madrid ili Rome",
+            "Specific city name in English, in basic form, e.g. Madrid or Rome",
           ),
         startDate: z.iso
           .date()
-          .describe("Prvi dan putovanja, u obliku YYYY-MM-DD"),
+          .describe("First day of trip, in format YYYY-MM-DD"),
         endDate: z.iso
           .date()
           .describe(
-            "Poslednji dan putovanja, u obliku YYYY-MM-DD. Ako je poznat samo mesec, pošalji poslednji dan tog meseca.",
+            "Last day of trip, in format YYYY-MM-DD. If only month is known, send the last day of that month.",
           ),
       },
     },

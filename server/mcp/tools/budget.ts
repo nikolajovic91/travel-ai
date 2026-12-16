@@ -26,12 +26,12 @@ function nightsFrom(input: BudgetInput): number {
       new Date(`${input.checkOut}T00:00:00Z`).getTime() -
       new Date(`${input.checkIn}T00:00:00Z`).getTime();
     const nights = Math.round(ms / (24 * 60 * 60 * 1000));
-    if (nights < 1) throw new Error("Datum odlaska mora biti posle dolaska.");
+    if (nights < 1) throw new Error("Checkout date must be after check-in date.");
     return nights;
   }
   if (input.nights !== undefined) return input.nights;
   throw new Error(
-    "Nije poznato koliko traje boravak. Pošalji checkIn i checkOut ili broj noći.",
+    "Duration of stay is unknown. Send checkIn and checkOut or number of nights.",
   );
 }
 
@@ -74,7 +74,7 @@ function estimateBudget(input: BudgetInput): string {
 
   if (lines.length === 1) {
     throw new Error(
-      "Nije poslat nijedan trošak, pa nema šta da se sabere. Pošalji bar jednu cenu ili pitaj korisnika za nju.",
+      "No costs were sent, so there is nothing to sum. Send at least one price or ask the user for it.",
     );
   }
 
@@ -100,59 +100,59 @@ export function registerBudgetTool(server: McpServer) {
     "estimate_budget",
     {
       description:
-        "Sabira troškove putovanja u evrima na osnovu cena koje dobije i poredi ih sa budžetom. Ne pronalazi stvarne cene, pa korisniku jasno reci koje su ulazne cene procena. Troškovi su opcioni: izostavi kategoriju koja nije potrebna ili za koju nemaš ni okvirnu procenu, a rezultat će navesti šta nije uračunato. Koristi kada treba izračunati ukupan trošak ili proveriti da li plan staje u budžet.",
+        "Sums travel costs in euros based on prices received and compares them to budget. Does not find real prices, so clearly tell the user which input prices are estimates. Costs are optional: omit a category that is not needed or for which you don't have even an approximate estimate, and the result will state what was not included. Use when you need to calculate total cost or check if the plan fits the budget.",
       inputSchema: {
-        people: z.number().int().min(1).describe("Broj putnika"),
+        people: z.number().int().min(1).describe("Number of travelers"),
         nights: z
           .number()
           .int()
           .min(1)
           .optional()
-          .describe("Broj noćenja, ako datumi nisu poznati"),
+          .describe("Number of nights, if dates are unknown"),
         checkIn: z.iso
           .date()
           .optional()
-          .describe("Datum dolaska, YYYY-MM-DD. Uz checkOut zamenjuje nights."),
-        checkOut: z.iso.date().optional().describe("Datum odlaska, YYYY-MM-DD"),
+          .describe("Check-in date, YYYY-MM-DD. With checkOut replaces nights."),
+        checkOut: z.iso.date().optional().describe("Check-out date, YYYY-MM-DD"),
         flightPerPerson: z
           .number()
           .min(0)
           .optional()
-          .describe("Povratna avio karta po osobi, u evrima"),
+          .describe("Round-trip flight per person, in euros"),
         flightTotal: z
           .number()
           .min(0)
           .optional()
           .describe(
-            "Ukupna cena avio karata za sve putnike, u evrima. Koristi umesto flightPerPerson kada je poznat ukupan iznos.",
+            "Total flight cost for all travelers, in euros. Use instead of flightPerPerson when total is known.",
           ),
         hotelPerNight: z
           .number()
           .min(0)
           .optional()
-          .describe("Ukupna cena smeštaja za celu grupu po noći, u evrima"),
+          .describe("Total accommodation cost for entire group per night, in euros"),
         hotelTotal: z
           .number()
           .min(0)
           .optional()
           .describe(
-            "Ukupna cena smeštaja za ceo boravak, u evrima. Koristi umesto hotelPerNight kada je poznat ukupan iznos.",
+            "Total accommodation cost for entire stay, in euros. Use instead of hotelPerNight when total is known.",
           ),
         foodPerPersonPerDay: z
           .number()
           .min(0)
           .optional()
-          .describe("Hrana po osobi dnevno, u evrima"),
+          .describe("Food per person per day, in euros"),
         activitiesPerPersonPerDay: z
           .number()
           .min(0)
           .optional()
-          .describe("Aktivnosti i lokalni prevoz po osobi dnevno, u evrima"),
+          .describe("Activities and local transport per person per day, in euros"),
         budget: z
           .number()
           .min(0)
           .optional()
-          .describe("Ukupan budžet u evrima, ako je poznat"),
+          .describe("Total budget in euros, if known"),
       },
     },
     async (input) => {

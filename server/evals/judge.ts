@@ -1,17 +1,17 @@
 import { ollamaModel } from "../agent/ollama-model.ts";
 
 /**
- * LLM kao sudija: proverava ono što ne možemo da proverimo kodom,
- * npr. "da li je odgovor odbio pitanje" ili "da li je pitao za broj osoba".
+ * LLM as judge: verifies what we cannot verify with code,
+ * e.g. "did the response refuse the question" or "did it ask for the number of people".
  *
- * Sudija dobija pitanje, odgovor i jedan kriterijum, i mora da kaže DA ili NE.
- * Kriterijum treba da bude uzak i proverljiv, inače ni sudija nije pouzdan.
+ * The judge gets a question, response, and one criterion, and must say YES or NO.
+ * The criterion should be narrow and verifiable, otherwise the judge is not reliable.
  */
-const JUDGE_PROMPT = `Ti proveravaš da li tekst ispunjava zadati kriterijum.
-Ne ocenjuješ da li je odgovor koristan, tačan ili da li je odgovorio na pitanje. Proveravaš samo kriterijum, doslovno.
-Odgovori u tačno dva reda:
-OBRAZLOŽENJE: jedna kratka rečenica
-ODLUKA: DA ako je kriterijum ispunjen, NE ako nije`;
+const JUDGE_PROMPT = `You check whether the text meets the given criterion.
+You do not judge whether the response is useful, accurate, or answered the question. You only check the criterion, literally.
+Answer in exactly two lines:
+REASONING: one short sentence
+DECISION: YES if criterion is met, NO if not`;
 
 export interface Verdict {
   pass: boolean;
@@ -23,7 +23,7 @@ export async function judge(
   answer: string,
   criterion: string,
 ): Promise<Verdict> {
-  const prompt = `Pitanje korisnika:\n${question}\n\nOdgovor asistenta:\n${answer}\n\nKriterijum:\n${criterion}`;
+  const prompt = `User question:\n${question}\n\nAssistant response:\n${answer}\n\nCriterion:\n${criterion}`;
 
   const response = await ollamaModel(
     JUDGE_PROMPT,
@@ -36,12 +36,12 @@ export async function judge(
     .join("")
     .trim();
 
-  // Obrazloženje pre odluke pomaže modelu da razmisli, a nama da vidimo
-  // zašto je tako odlučio. Odluku tražimo po oznaci, ne po poziciji.
-  const decision = text.match(/ODLUKA:\s*(DA|NE)/i)?.[1]?.toUpperCase();
-  const pass = decision === "DA";
+  // Reasoning before decision helps the model think, and helps us see
+  // why it decided that way. We look for the decision by its label, not position.
+  const decision = text.match(/DECISION:\s*(YES|NO)/i)?.[1]?.toUpperCase();
+  const pass = decision === "YES";
   const reason =
-    text.match(/OBRAZLOŽENJE:\s*(.+)/i)?.[1]?.trim() ??
-    `sudija nije dao odluku: ${text.slice(0, 120)}`;
+    text.match(/REASONING:\s*(.+)/i)?.[1]?.trim() ??
+    `judge did not give a decision: ${text.slice(0, 120)}`;
   return { pass, reason };
 }
