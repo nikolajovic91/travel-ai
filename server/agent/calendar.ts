@@ -1,11 +1,11 @@
 const WEEKDAYS = [
-  "nedelja",
-  "ponedeljak",
-  "utorak",
-  "sreda",
-  "četvrtak",
-  "petak",
-  "subota",
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
 ];
 
 function describe(date: Date): string {
@@ -17,7 +17,7 @@ function describe(date: Date): string {
 
 /**
  * Today's date plus the next week, day by day. Small models cannot reliably
- * turn "od subote do utorka" into dates, but they can look them up here.
+ * turn "from Saturday to Tuesday" into dates, but they can look them up here.
  */
 export function calendarText(now = new Date()): string {
   const nextDays: string[] = [];
@@ -26,5 +26,5 @@ export function calendarText(now = new Date()): string {
     day.setDate(now.getDate() + offset);
     nextDays.push(describe(day));
   }
-  return `Danas je ${describe(now)}. Narednih dana: ${nextDays.join(", ")}.`;
+  return `Today is ${describe(now)}. Next days: ${nextDays.join(", ")}.`;
 }

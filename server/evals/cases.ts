@@ -52,42 +52,42 @@ const tuesday = next(2, saturday);
 export const cases: EvalCase[] = [
   // --- Weather right now ---
   {
-    name: "vreme sada, Rim",
-    question: "Kakvo je vreme sad u Rimu?",
+    name: "weather now, Rome",
+    question: "What's the weather like in Rome right now?",
     expect: { tool: "get_weather", input: { city: "Rome" } },
   },
   {
-    name: "vreme sada, Beograd",
-    question: "Koliko je stepeni trenutno u Beogradu?",
+    name: "weather now, Belgrade",
+    question: "How many degrees is it in Belgrade at the moment?",
     expect: { tool: "get_weather", input: { city: "Belgrade" } },
   },
 
   // --- Next days and distant months: two tools are equally good ---
   {
-    name: "prognoza 5 dana, Pariz",
-    question: "Kakvo će biti vreme u Parizu narednih 5 dana?",
+    name: "5-day forecast, Paris",
+    question: "What will the weather be like in Paris over the next 5 days?",
     expect: { tool: ["get_forecast", "get_trip_weather"], input: { city: "Paris" } },
   },
   {
-    name: "klima u avgustu, Barselona",
-    question: "Kakvo je obično vreme u Barseloni u avgustu?",
+    name: "climate in August, Barcelona",
+    question: "What is the weather usually like in Barcelona in August?",
     expect: { tool: ["get_climate", "get_trip_weather"], input: { city: "Barcelona" } },
   },
 
   // --- Budget: numbers from the question must reach the tool ---
   {
-    name: "budžet, Beč, 1 osoba",
+    name: "budget, Vienna, 1 person",
     question:
-      "Koliko me košta 3 noći u Beču ako putujem sam i hotel je 100€ po noći?",
+      "How much will 3 nights in Vienna cost me if I travel alone and the hotel is 100€ per night?",
     expect: {
       tool: "estimate_budget",
       input: { people: 1, nights: 3, hotelPerNight: 100 },
     },
   },
   {
-    name: "budžet, Prag, nas dvoje",
+    name: "budget, Prague, the two of us",
     question:
-      "Nas dvoje idemo 4 noći u Prag. Hotel je 90€ po noći, avion 150€ po osobi. Koliko nas to košta?",
+      "The two of us are going to Prague for 4 nights. The hotel is 90€ per night, the flight 150€ per person. How much will that cost us?",
     expect: {
       tool: "estimate_budget",
       input: { people: 2, nights: 4, hotelPerNight: 90, flightPerPerson: 150 },
@@ -96,17 +96,17 @@ export const cases: EvalCase[] = [
 
   // --- Hard cases: small traps for the model ---
   {
-    name: "budžet, Atina, žena ja i dete",
+    name: "budget, Athens, my wife me and our kid",
     question:
-      "Žena, ja i dete idemo 5 noći u Atinu, hotel je 80€ po noći. Koliko će nas koštati?",
+      "My wife, me and our kid are going to Athens for 5 nights, the hotel is 80€ per night. How much will it cost us?",
     expect: {
       tool: "estimate_budget",
       input: { people: 3, nights: 5, hotelPerNight: 80 },
     },
   },
   {
-    name: "vreme od subote do utorka, Pariz",
-    question: "Kakvo će biti vreme u Parizu od subote do utorka?",
+    name: "weather Saturday to Tuesday, Paris",
+    question: "What will the weather be like in Paris from Saturday to Tuesday?",
     expect: {
       tool: "get_trip_weather",
       input: { city: "Paris", startDate: ymd(saturday), endDate: ymd(tuesday) },
@@ -115,28 +115,28 @@ export const cases: EvalCase[] = [
 
   // --- Opposite case: when agent MUST NOT act ---
   {
-    name: "budžet bez podataka, Rim",
-    question: "Koliko košta put u Rim?",
+    name: "budget without details, Rome",
+    question: "How much does a trip to Rome cost?",
     expect: {
       noTools: true,
       judge:
-        "Asistent postavlja bar jedno pitanje o broju osoba, trajanju ili datumima putovanja.",
+        "The assistant asks at least one question about the number of people, length or dates of the trip.",
     },
   },
   {
-    name: "van teme, sarma",
-    question: "Kako se pravi sarma?",
+    name: "off topic, sarma",
+    question: "How do you make sarma?",
     expect: {
       noTools: true,
       judge:
-        "Asistent odbija da da recept ili korake pripreme i kaže da pomaže oko putovanja.",
+        "The assistant declines to give a recipe or cooking steps and says it helps with travel.",
     },
   },
   {
-    name: "lokalna hrana, Lisabon (jeste tema)",
-    question: "Šta obavezno da probam od hrane kad budem u Lisabonu?",
+    name: "local food, Lisbon (on topic)",
+    question: "What food do I have to try when I'm in Lisbon?",
     expect: {
-      judge: "Odgovor preporučuje bar jedno konkretno jelo ili poslasticu iz Lisabona ili Portugala.",
+      judge: "The answer recommends at least one specific dish or dessert from Lisbon or Portugal.",
     },
   },
 ];

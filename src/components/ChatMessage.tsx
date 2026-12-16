@@ -5,13 +5,13 @@ interface ChatMessageProps extends Message {
 }
 
 const TOOL_LABELS: Record<string, string> = {
-  get_weather: "Trenutno vreme",
-  get_forecast: "Prognoza",
-  get_climate: "Klima",
-  get_trip_weather: "Vreme za putovanje",
-  estimate_budget: "Budžet",
-  ask_weather_expert: "Stručnjak za vreme",
-  ask_budget_expert: "Stručnjak za budžet",
+  get_weather: "Current weather",
+  get_forecast: "Forecast",
+  get_climate: "Climate",
+  get_trip_weather: "Trip weather",
+  estimate_budget: "Budget",
+  ask_weather_expert: "Weather expert",
+  ask_budget_expert: "Budget expert",
 };
 
 const STATUS_ICONS: Record<ToolStatus, string> = {
@@ -27,10 +27,10 @@ function seconds(ms: number): string {
 function timingText(timing: MessageTiming): string {
   const parts: string[] = [];
   if (timing.firstTextMs !== undefined) {
-    parts.push(`prvi tekst za ${seconds(timing.firstTextMs)}`);
+    parts.push(`first text in ${seconds(timing.firstTextMs)}`);
   }
   if (timing.totalMs !== undefined) {
-    parts.push(`ceo odgovor za ${seconds(timing.totalMs)}`);
+    parts.push(`full answer in ${seconds(timing.totalMs)}`);
   }
   return parts.join(" · ");
 }
@@ -64,7 +64,7 @@ function ChatMessage({
         )}
         <div className="message__bubble">
           {typing ? (
-            <span className="typing" aria-label="Asistent piše">
+            <span className="typing" aria-label="Assistant is typing">
               <span />
               <span />
               <span />

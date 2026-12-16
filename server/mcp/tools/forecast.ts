@@ -33,11 +33,11 @@ async function fetchForecast(
 
   const lines = daily.time.map((date, i) => {
     const rain = daily.precipitation_probability_max[i];
-    const rainText = rain === null ? "nema podatka" : `${rain}%`;
-    return `${date}: ${daily.temperature_2m_min[i]}°C do ${daily.temperature_2m_max[i]}°C, šansa za kišu ${rainText}`;
+    const rainText = rain === null ? "no data" : `${rain}%`;
+    return `${date}: ${daily.temperature_2m_min[i]}°C to ${daily.temperature_2m_max[i]}°C, chance of rain ${rainText}`;
   });
 
-  return [`Prognoza za ${place.name}, ${place.country}:`, ...lines].join("\n");
+  return [`Forecast for ${place.name}, ${place.country}:`, ...lines].join("\n");
 }
 
 function getForecast(city: string, days: number): Promise<string> {
@@ -57,19 +57,19 @@ export function registerForecastTool(server: McpServer) {
     "get_forecast",
     {
       description:
-        "Vraća dnevnu prognozu za grad: datum, najnižu i najvišu temperaturu i šansu za kišu. Počinje od današnjeg dana i pokriva najviše 16 dana. Koristi za planiranje putovanja i pitanja o narednim danima. Za datume dalje od 16 dana nema podataka.",
+        "Returns the daily forecast for a city: date, lowest and highest temperature, and chance of rain. Starts today and covers at most 16 days. Use for trip planning and questions about the coming days. There is no data for dates more than 16 days ahead.",
       inputSchema: {
         city: z
           .string()
           .describe(
-            "Naziv grada na engleskom, u osnovnom obliku, npr. Belgrade ili Rome",
+            "City name in English, in basic form, e.g. Belgrade or Rome",
           ),
         days: z
           .number()
           .int()
           .min(1)
           .max(16)
-          .describe("Broj dana prognoze, računajući i današnji"),
+          .describe("Number of forecast days, including today"),
       },
     },
     async ({ city, days }) => {

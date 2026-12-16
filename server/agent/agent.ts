@@ -46,7 +46,7 @@ export async function runAgent(
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "max_tokens") {
-      throw new Error("Model je prekinut jer je odgovor bio predugačak.");
+      throw new Error("The model stopped because the response was too long.");
     }
     if (response.stop_reason !== "tool_use") return;
 
@@ -76,5 +76,5 @@ export async function runAgent(
     }
   }
 
-  throw new Error(`Agent nije završio posao u ${MAX_STEPS} koraka.`);
+  throw new Error(`Agent did not finish within ${MAX_STEPS} steps.`);
 }

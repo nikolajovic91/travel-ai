@@ -9,7 +9,7 @@ import {
 const chatId = "proba-1";
 saveChat(chatId, "Vikend u Lisabonu");
 appendMessages(chatId, [
-  { role: "user", content: "Kakvo je vreme u Lisabonu?" },
+  { role: "user", content: "What is the weather like in Lisbon?" },
   {
     role: "assistant",
     content: [
@@ -33,7 +33,7 @@ appendMessages(chatId, [
   },
   {
     role: "assistant",
-    content: [{ type: "text", text: "U Lisabonu je 15°C." }],
+    content: [{ type: "text", text: "It is 15°C in Lisbon." }],
   },
 ]);
 

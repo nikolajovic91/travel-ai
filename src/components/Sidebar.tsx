@@ -15,11 +15,11 @@ function Sidebar({ chats, onNewChat }: SidebarProps) {
       </div>
 
       <button className="sidebar__new-chat" type="button" onClick={onNewChat}>
-        + Novi razgovor
+        + New conversation
       </button>
 
       <div className="sidebar__section">
-        <span className="sidebar__section-title">Predlozi putovanja</span>
+        <span className="sidebar__section-title">Trip ideas</span>
         <ul className="sidebar__list">
           {chats.map((chat) => (
             <li key={chat.id}>

@@ -32,8 +32,8 @@ function ChatPage({ chats, pendingChatIds, onSend }: ChatPageProps) {
     <main className="chat">
       <header className="chat__header">
         <div>
-          <h1 className="chat__title">Planiranje: {chat.title}</h1>
-          <p className="chat__subtitle">{pending ? "Asistent piše…" : "AI asistent je online"}</p>
+          <h1 className="chat__title">Planning: {chat.title}</h1>
+          <p className="chat__subtitle">{pending ? "Assistant is typing…" : "AI assistant is online"}</p>
         </div>
       </header>
 

@@ -36,7 +36,7 @@ export async function runMcpTool(
     return { text, isError: result.isError === true };
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Nepoznata greška.";
+      error instanceof Error ? error.message : "Unknown error.";
     return { text: message, isError: true };
   }
 }

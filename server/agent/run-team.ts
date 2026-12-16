@@ -7,11 +7,11 @@ function print(event: AgentEvent): void {
     process.stdout.write(event.text);
   } else if (event.type === "tool_start") {
     console.log(
-      `\nAlat počinje: ${event.name}(${JSON.stringify(event.input)})`,
+      `\nTool started: ${event.name}(${JSON.stringify(event.input)})`,
     );
   } else {
     console.log(
-      `Alat završen: ${event.name}${event.isError ? " (greška)" : ""}`,
+      `Tool finished: ${event.name}${event.isError ? " (error)" : ""}`,
     );
   }
 }
@@ -20,7 +20,7 @@ const client = await connectTravelTools();
 try {
   const question =
     process.argv[2] ??
-    "Idemo nas dvoje u Lisabon na 4 noći ovog vikenda. Kakvo će biti vreme i koliko nas košta?";
+    "The two of us are going to Lisbon for 4 nights this weekend. What will the weather be like and how much will it cost?";
   await runAgent(
     await teamAgent(
       client,

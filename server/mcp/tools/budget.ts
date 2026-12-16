@@ -40,26 +40,26 @@ function estimateBudget(input: BudgetInput): string {
   const days = nights + 1;
   const costs = [
     {
-      label: "Letovi",
+      label: "Flights",
       amount:
         input.flightTotal ?? multiply(input.flightPerPerson, input.people),
     },
     {
-      label: "Smeštaj",
+      label: "Accommodation",
       amount: input.hotelTotal ?? multiply(input.hotelPerNight, nights),
     },
     {
-      label: "Hrana",
+      label: "Food",
       amount: multiply(input.foodPerPersonPerDay, input.people * days),
     },
     {
-      label: "Aktivnosti",
+      label: "Activities",
       amount: multiply(input.activitiesPerPersonPerDay, input.people * days),
     },
   ];
 
   // Echo what the sum is based on, so a wrong count is easy to spot.
-  const lines: string[] = [`Putnika: ${input.people}, noćenja: ${nights}`];
+  const lines: string[] = [`Travelers: ${input.people}, nights: ${nights}`];
   const missing: string[] = [];
   let total = 0;
 
@@ -78,17 +78,17 @@ function estimateBudget(input: BudgetInput): string {
     );
   }
 
-  lines.push(`Ukupno: ${total} €`);
+  lines.push(`Total: ${total} €`);
   if (missing.length > 0) {
-    lines.push(`Nije uračunato: ${missing.join(", ")}`);
+    lines.push(`Not included: ${missing.join(", ")}`);
   }
 
   if (input.budget !== undefined) {
     const difference = input.budget - total;
     lines.push(
       difference >= 0
-        ? `Ostaje od budžeta: ${difference} €`
-        : `Prekoračenje budžeta: ${-difference} €`,
+        ? `Left in budget: ${difference} €`
+        : `Over budget by: ${-difference} €`,
     );
   }
 

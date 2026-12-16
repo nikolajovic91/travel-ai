@@ -12,7 +12,7 @@ export function fakeModel(messages: Anthropic.MessageParam[]): ModelResponse {
     return {
       stop_reason: "tool_use",
       content: [
-        { type: "text", text: "Proveravam vreme u oba grada." },
+        { type: "text", text: "Checking the weather in both cities." },
         {
           type: "tool_use",
           id: "call_1",
@@ -39,7 +39,7 @@ export function fakeModel(messages: Anthropic.MessageParam[]): ModelResponse {
   return {
     stop_reason: "end_turn",
     content: [
-      { type: "text", text: `Evo šta sam saznao: ${texts.join(", ")}.` },
+      { type: "text", text: `Here is what I found: ${texts.join(", ")}.` },
     ],
   };
 }

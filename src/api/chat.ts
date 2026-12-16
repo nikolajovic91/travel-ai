@@ -11,7 +11,7 @@ export type StreamEvent =
 export async function fetchChats(): Promise<Chat[]> {
   const response = await fetch("/api/chats");
   if (!response.ok) {
-    throw new Error(`Server nije dostupan (${response.status}).`);
+    throw new Error(`Server is unavailable (${response.status}).`);
   }
   return (await response.json()) as Chat[];
 }
@@ -42,7 +42,7 @@ export async function streamChat(
 
   if (!response.ok || !response.body) {
     throw new Error(
-      `Server nije dostupan (${response.status}). Da li je pokrenut API server?`,
+      `Server is unavailable (${response.status}). Is the API server running?`,
     );
   }
 

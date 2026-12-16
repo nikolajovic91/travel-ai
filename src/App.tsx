@@ -13,7 +13,7 @@ function App() {
   };
 
   if (loading) {
-    return <div className="app app--loading">Učitavam razgovore…</div>;
+    return <div className="app app--loading">Loading conversations…</div>;
   }
 
   return (

@@ -16,7 +16,7 @@ const geoSchema = z.object({
 export async function fetchJson(url: URL): Promise<unknown> {
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok)
-    throw new Error(`Open-Meteo je vratio status ${response.status}.`);
+    throw new Error(`Open-Meteo returned status ${response.status}.`);
   return response.json();
 }
 
@@ -27,6 +27,6 @@ export async function findPlace(city: string) {
   const geo = geoSchema.parse(await fetchJson(geoUrl));
 
   const place = geo.results?.[0];
-  if (!place) throw new Error(`Nisam pronašao grad "${city}".`);
+  if (!place) throw new Error(`Could not find city "${city}".`);
   return place;
 }

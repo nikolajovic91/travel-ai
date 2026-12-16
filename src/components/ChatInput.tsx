@@ -33,15 +33,15 @@ function ChatInput({ onSend, disabled = false }: ChatInputProps) {
     <form className="chat-input" onSubmit={handleSubmit}>
       <textarea
         className="chat-input__field"
-        aria-label="Poruka za asistenta"
-        placeholder="Pitaj me bilo šta o tvom sledećem putovanju..."
+        aria-label="Message to the assistant"
+        placeholder="Ask me anything about your next trip..."
         rows={1}
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={handleKeyDown}
       />
       <button className="chat-input__send" type="submit" disabled={!canSend}>
-        Pošalji
+        Send
       </button>
     </form>
   );

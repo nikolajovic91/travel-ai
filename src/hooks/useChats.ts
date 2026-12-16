@@ -3,7 +3,7 @@ import { fetchChats, streamChat } from "../api/chat";
 import { GREETING } from "../data/chats";
 import type { Chat, Message, ToolCall } from "../types";
 
-const NEW_CHAT_TITLE = "Novi razgovor";
+const NEW_CHAT_TITLE = "New conversation";
 
 function cityFrom(input: unknown): string | undefined {
   if (typeof input === "object" && input !== null && "city" in input) {
@@ -65,7 +65,7 @@ export function useChats() {
         setChats(loaded.length > 0 ? loaded : [newChat()]);
       })
       .catch((error: unknown) => {
-        console.error("Učitavanje razgovora nije uspelo:", error);
+        console.error("Failed to load conversations:", error);
         if (!cancelled) setChats([newChat()]);
       })
       .finally(() => {
@@ -167,7 +167,7 @@ export function useChats() {
         });
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Nepoznata greška.";
+          error instanceof Error ? error.message : "Unknown error.";
         patchAssistant((m) => ({
           ...m,
           text: m.text ? `${m.text}\n\n⚠️ ${message}` : `⚠️ ${message}`,

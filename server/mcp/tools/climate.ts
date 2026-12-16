@@ -60,11 +60,11 @@ export async function getClimate(city: string, month: number): Promise<string> {
   });
 
   if (minTemps.length === 0) {
-    throw new Error(`Nema klimatskih podataka za "${city}".`);
+    throw new Error(`No climate data for "${city}".`);
   }
 
   const years = lastYear - firstYear + 1;
-  return `Klima za ${place.name}, ${place.country}, mesec ${month} (prosek ${firstYear}-${lastYear}): najniža ${average(minTemps)}°C, najviša ${average(maxTemps)}°C, oko ${Math.round(totalRain / years)} mm kiše i ${Math.round(rainyDays / years)} kišnih dana mesečno.`;
+  return `Climate for ${place.name}, ${place.country}, month ${month} (average ${firstYear}-${lastYear}): low ${average(minTemps)}°C, high ${average(maxTemps)}°C, about ${Math.round(totalRain / years)} mm of rain and ${Math.round(rainyDays / years)} rainy days per month.`;
 }
 
 export function registerClimateTool(server: McpServer) {
@@ -72,14 +72,14 @@ export function registerClimateTool(server: McpServer) {
     "get_climate",
     {
       description:
-        "Vraća tipično vreme za grad u zadatom mesecu, na osnovu proseka za poslednjih 5 godina: najnižu i najvišu temperaturu, količinu kiše i broj kišnih dana. Koristi za putovanja dalje od 16 dana i za izbor najboljeg perioda. Ovo nije prognoza za konkretan datum.",
+        "Returns typical weather for a city in a given month, based on the average of the last 5 years: lowest and highest temperature, amount of rain, and number of rainy days. Use for trips more than 16 days ahead and for choosing the best time to travel. This is not a forecast for a specific date.",
       inputSchema: {
         city: z
           .string()
           .describe(
-            "Naziv konkretnog grada na engleskom, ne države ili ostrva, npr. Rome ili Port Louis",
+            "Name of a specific city in English, not a country or island, e.g. Rome or Port Louis",
           ),
-        month: z.number().int().min(1).max(12).describe("Mesec od 1 do 12"),
+        month: z.number().int().min(1).max(12).describe("Month from 1 to 12"),
       },
     },
     async ({ city, month }) => {

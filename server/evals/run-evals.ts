@@ -8,7 +8,7 @@ import { judge } from "./judge.ts";
 /** How many times to run each question. Can be changed with EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
 
-/** Only questions whose name contains this text, e.g. EVAL_FILTER=budžet */
+/** Only questions whose name contains this text, e.g. EVAL_FILTER=budget */
 const FILTER = process.env.EVAL_FILTER?.toLowerCase();
 const selected = FILTER
   ? cases.filter((c) => c.name.toLowerCase().includes(FILTER))
