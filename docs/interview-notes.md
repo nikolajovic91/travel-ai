@@ -1,0 +1,80 @@
+# Beleške za intervju
+
+Objašnjenja iz rada na travel-ai i pitanja koja mogu da dođu na FDE intervjuu. Objašnjenje je na srpskom, a „Kako reći“ na engleskom, jer je intervju na engleskom. Svaka tema ima primer iz ovog projekta: intervjueri traže baš to.
+
+---
+
+## Evals
+
+### Eval-driven development
+Izmeri, promeni **jednu** stvar, izmeri ponovo. Bez merenja ne znaš da li si nešto popravio ili samo promenio.
+
+**Iz projekta:** „Saturday to Tuesday" je padao 0/3. Prebacili smo računanje datuma u kod, pa je bilo 3/3.
+
+**Kako reći:** *"I treat agent bugs like regressions: first a failing eval case, then one change, then re-run. Otherwise you can't tell a fix from noise."*
+
+### Zašto se isto pitanje pokreće više puta
+Model ne odgovara isto svaki put. Jedno prolazno pokretanje ništa ne dokazuje. 3/3, 2/5 i 0/3 su različite priče.
+
+**Kako reći:** *"LLM output is non-deterministic, so a single pass means little. I run each case several times and look at the pass rate."*
+
+### Nov baseline posle velike promene
+Posle prelaska aplikacije na engleski, sarma je sam od sebe prešao sa 2/5 na 3/3, a subota–utorak je pao sa 3/5 na 0/3. Bez novog merenja bismo „popravljali" nešto što više nije pokvareno.
+
+**Pitanje:** *"You changed the system prompt. What do you do before anything else?"* Ponovo izmeriš sve, ne samo slučaj koji si ciljao.
+
+### Eval proverava ishod, ne implementaciju
+Eval je proveravao argumente `startDate`/`endDate`. Kad je model počeo da šalje `startDay: "saturday"`, eval bi pao iako je sve tačno. Sada proverava koje je datume prognoza stvarno pokrila.
+
+**Kako reći:** *"Assert on outcomes, not on the exact tool call. Otherwise every valid refactor breaks the eval."*
+
+### Unit test vs eval
+Kod koji računa (datumi, budžet) je deterministički: unit test, milisekunde, bez LLM-a. Eval proverava ponašanje modela: sporo, više pokretanja, ponekad sudija. Za testiranje funkcija „danas" se prosleđuje kao parametar, da test ne zavisi od dana kad se pokreće.
+
+**Pitanje:** *"How do you test an agent?"* U slojevima: unit testovi za alate, evals za ponašanje agenta, pa ručna provera u aplikaciji.
+
+---
+
+## Dizajn alata
+
+### Računanje ide u kod, ne u model
+Mali modeli ne umeju pouzdano da računaju (datumi, sabiranje). Model treba da radi ono što radi dobro: da prepiše reči iz pitanja („saturday", „5"). Alat izračuna. Isto važi za `estimate_budget`: model daje cene, kod sabira.
+
+**Kako reći:** *"Let the model extract, let the code compute. Anything deterministic goes into the tool."*
+
+### Opisi alata i poruke o greškama pišu se za model
+Opis kaže kada se alat koristi i šta ne može. Poruka o grešci kaže modelu šta da uradi umesto toga. Primer: „The trip length is unknown. Ask the user how many days…". Alat ne može da pita korisnika, ali ovako kaže modelu da pita.
+
+### Kad se dva ulaza sukobe
+`endDay` pobeđuje `nights`, a `nights` pobeđuje `days`. Odluči ko pobeđuje, zapiši to u kodu i u testu, i odluči da li sukob treba prijaviti ili se tiho rešava.
+
+---
+
+## Arhitektura
+
+### ADR (Architecture Decision Record)
+Jedna stranica o jednoj odluci: **Context** (situacija, ograničenja), **Decision**, **Consequences** (šta dobijamo **i šta gubimo**), često još **Status** i **Alternatives considered**.
+
+- Commit kaže **šta** se promenilo, ADR kaže **zašto**, šta je još razmatrano i koja je cena.
+- Stari ADR se ne menja. Piše se novi koji ga zamenjuje („Superseded by ADR-0005"), pa se vidi kako se razmišljanje menjalo.
+- FDE kontekst: klijent posle 6 meseci pita „zašto ste ovo uradili ovako?". ADR je odgovor.
+
+**Iz projekta:** [ADR-0001](decisions/0001-own-agent-loop.md), sopstvena agent petlja umesto frameworka.
+
+### Sopstvena petlja ili framework
+Petlja je oko 80 linija: pozovi model, izvrši alate, vrati rezultate, ponovi. Dobijamo kontrolu i vidljivost. Gubimo ono što framework daje besplatno: retry, tracing, log cene, promenu providera.
+
+**Pitanje:** *"Why didn't you use LangChain?"*
+**Kako reći:** *"The loop is about 80 lines, and I wanted every step visible and testable, including a fake model for tests. The trade-off is that retries, tracing and cost logging are on me. In a client's codebase that already uses LangChain, I'd work within it."*
+
+### Kako uporediti framework i sopstveno rešenje
+Ne održavaju se dve verzije paralelno, jer se svaka izmena onda radi dvaput. Napravi se druga verzija **samo dela koji se poredi** (petlje), sa istim alatima i **istim evalima**. Uporede se pass rate, brzina i količina koda, rezultat ide u ADR, a eksperiment se zamrzne. (U planu: M10, LangGraph u Pythonu.)
+
+**Kako reći:** *"I don't pick frameworks by opinion. I ran the same eval suite against both and wrote down the numbers in an ADR."*
+
+---
+
+## JavaScript sitnice koje se pitaju
+
+### `% 7 || 7`
+`(dan - danas + 7) % 7` daje 0–6. Kad je rezultat 0 (danas je baš taj dan), `0` je *falsy*, pa `|| 7` vraća 7, što znači sledeću nedelju.

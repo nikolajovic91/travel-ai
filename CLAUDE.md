@@ -18,3 +18,4 @@ Trip-planning chat agent: React UI, Express API, own agent loop, MCP tools, SQLi
 - Evals check outcomes, not implementation details, so a different valid tool call still passes.
 - Fix an agent problem in this order: add or find an eval case that fails, change one thing, re-run the eval, record the result.
 - Update README.md in the same commit as every significant change: new tool or feature, architecture change, new script, or eval results (add a row to the Results table).
+- Record each significant architecture decision as a short ADR in `docs/decisions/` (Context, Decision, Consequences incl. what we lose, Alternatives). Never edit an accepted ADR; write a new one that supersedes it.

@@ -33,6 +33,8 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 
 **Evals check outcomes, not implementation.** The weekday case checks which dates the forecast actually covered, so it still passes if the model sends dates instead of day names.
 
+Each decision with its trade-offs is recorded in [docs/decisions/](docs/decisions/), starting with [why the agent loop is our own](docs/decisions/0001-own-agent-loop.md).
+
 ## Running it
 
 Requirements: Node 22+ and [Ollama](https://ollama.com/) with a small model (`ollama pull gemma4`).
@@ -86,4 +88,5 @@ server/agent/        agent loop, model adapters (Ollama, fake), team modes
 server/mcp/          MCP tool server and tools
 server/db/           SQLite schema and chat storage
 server/evals/        eval cases, runner, LLM judge
+docs/decisions/      architecture decision records (ADRs)
 ```
