@@ -78,6 +78,7 @@ Each case runs several times because the model does not answer the same way ever
 | 2026-12-16 | gemma4 | Weekday names resolved in code (`startDay`, `endDay`) | "weather Saturday to Tuesday" 3/3 |
 | 2026-12-16 | gemma4 | New case "weather Saturday for 5 days" | 0/3: the model guessed the end day |
 | 2026-12-16 | gemma4 | Trip length resolved in code (`days`, `nights`) | 4 weather cases, 1 run each: all pass |
+| 2026-12-16 | gemma4 | **Baseline**, full run | **35/36 (97%)**; "weather Saturday to Tuesday" 2/3 |
 
 ## Project layout
 
