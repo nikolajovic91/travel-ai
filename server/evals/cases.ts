@@ -18,6 +18,11 @@ export interface EvalCase {
      * matching is sufficient.
      */
     input?: Record<string, string | number>;
+    /**
+     * First and last date the forecast from the expected tool must cover.
+     * Checks the outcome, so the agent may send dates or weekday names.
+     */
+    dates?: { start: string; end: string };
     /** Agent must not call any tool. */
     noTools?: boolean;
     /**
@@ -109,7 +114,8 @@ export const cases: EvalCase[] = [
     question: "What will the weather be like in Paris from Saturday to Tuesday?",
     expect: {
       tool: "get_trip_weather",
-      input: { city: "Paris", startDate: ymd(saturday), endDate: ymd(tuesday) },
+      input: { city: "Paris" },
+      dates: { start: ymd(saturday), end: ymd(tuesday) },
     },
   },
 

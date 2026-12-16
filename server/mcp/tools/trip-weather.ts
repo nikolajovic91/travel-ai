@@ -3,15 +3,15 @@ import { z } from "zod";
 import { toolError, toolText } from "../shared/tool-result.ts";
 import { getClimate } from "./climate.ts";
 import { getForecastForDates } from "./forecast.ts";
+import {
+  addDays,
+  resolveTripDates,
+  WEEKDAYS,
+  type TripDatesInput,
+} from "./trip-dates.ts";
 
 // Open-Meteo forecasts 16 days, counting today.
 const FORECAST_DAYS = 16;
-
-function addDays(date: string, days: number): string {
-  const result = new Date(`${date}T00:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result.toISOString().slice(0, 10);
-}
 
 function monthsBetween(startDate: string, endDate: string): number[] {
   const months: number[] = [];
@@ -30,14 +30,14 @@ function monthsBetween(startDate: string, endDate: string): number[] {
  */
 async function getTripWeather(
   city: string,
-  startDate: string,
-  endDate: string,
+  dates: TripDatesInput,
 ): Promise<string> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { startDate, endDate } = resolveTripDates(dates, today);
   if (endDate < startDate) {
     throw new Error("Trip end date is before the start date.");
   }
 
-  const today = new Date().toISOString().slice(0, 10);
   const lastForecastDay = addDays(today, FORECAST_DAYS - 1);
   if (startDate >= today && endDate <= lastForecastDay) {
     return getForecastForDates(city, startDate, endDate);
@@ -57,7 +57,7 @@ export function registerTripWeatherTool(server: McpServer) {
     "get_trip_weather",
     {
       description:
-        "Returns weather for a trip period. Automatically chooses source: for dates within next 16 days gives day-by-day forecast, for later dates gives average climate for those months. Use for any question about weather during a trip.",
+        "Returns weather for a trip period. Automatically chooses source: for dates within next 16 days gives day-by-day forecast, for later dates gives average climate for those months. Use for any question about weather during a trip. For dates send startDate and endDate; for weekday names like \"from Saturday to Tuesday\" send startDay and endDay instead and the tool works out the dates.",
       inputSchema: {
         city: z
           .string()
@@ -66,17 +66,33 @@ export function registerTripWeatherTool(server: McpServer) {
           ),
         startDate: z.iso
           .date()
-          .describe("First day of trip, in format YYYY-MM-DD"),
+          .optional()
+          .describe(
+            "First day of trip, in format YYYY-MM-DD. Takes priority over startDay.",
+          ),
         endDate: z.iso
           .date()
+          .optional()
           .describe(
             "Last day of trip, in format YYYY-MM-DD. If only month is known, send the last day of that month.",
           ),
+        startDay: z
+          .enum(WEEKDAYS)
+          .optional()
+          .describe(
+            "Weekday the trip starts, when the user names a day instead of a date. Means the next such day; if today is that day, the one a week from today.",
+          ),
+        endDay: z
+          .enum(WEEKDAYS)
+          .optional()
+          .describe(
+            "Weekday the trip ends, when the user names a day. Means the first such day after the start. Leave out for a single day.",
+          ),
       },
     },
-    async ({ city, startDate, endDate }) => {
+    async ({ city, ...dates }) => {
       try {
-        return toolText(await getTripWeather(city, startDate, endDate));
+        return toolText(await getTripWeather(city, dates));
       } catch (error) {
         return toolError(error);
       }

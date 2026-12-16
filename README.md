@@ -1,75 +1,87 @@
-# React + TypeScript + Vite
+# AI Travel Assistant
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A chat assistant that helps plan trips: weather at the destination, forecasts, typical climate for a month, and trip budgets. It uses a hand-written agent loop with tools exposed over MCP. By default it runs on a small local model through Ollama, so it runs on a laptop with a 4 GB GPU.
 
-Currently, two official plugins are available:
+I built it to learn agent engineering in practice: tool design, agent loops, multi-agent setups, and evals.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## What it does
 
-## React Compiler
+- **Chat UI** (React + Vite) that streams answers and shows each tool call as it runs, plus how long the answer took.
+- **Agent loop** ([server/agent/agent.ts](server/agent/agent.ts)): the model calls tools until it can answer, capped at 5 steps.
+- **MCP tool server** ([server/mcp/travel-server.ts](server/mcp/travel-server.ts)) with five tools, using the free [Open-Meteo](https://open-meteo.com/) API:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+  | Tool | What it returns |
+  |---|---|
+  | `get_weather` | Current temperature and wind |
+  | `get_forecast` | Daily forecast, up to 16 days |
+  | `get_climate` | Average weather for a month, from the last 5 years |
+  | `get_trip_weather` | Weather for a trip period; picks forecast or climate itself |
+  | `estimate_budget` | Sums trip costs and compares them with a budget |
 
-## Expanding the ESLint configuration
+- **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
+- **Chat history** stored in SQLite (Drizzle), tool calls included.
+- **Evals**: 11 test questions, each run several times, checked by code and by an LLM judge.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Design decisions
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+**Deterministic work goes in code, not in the model.** Small models are unreliable at arithmetic and date math. So:
+- `estimate_budget` does the sums; the model only passes the prices.
+- `get_trip_weather` decides between a real forecast and monthly climate from the dates.
+- For "from Saturday to Tuesday" the model sends the weekday names (`startDay`, `endDay`) and [trip-dates.ts](server/mcp/tools/trip-dates.ts) works out the dates. Before this, the local model got the dates wrong in 3 out of 3 eval runs.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+**Tools are described for the model.** Tool descriptions say when to use the tool and what it cannot do, and error messages tell the model what to send instead.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+**Evals check outcomes, not implementation.** The weekday case checks which dates the forecast actually covered, so it still passes if the model sends dates instead of day names.
 
+## Running it
+
+Requirements: Node 22+ and [Ollama](https://ollama.com/) with a small model (`ollama pull gemma4`).
+
+```bash
+npm install
+cp .env.example .env    # set OLLAMA_MODEL, optionally ANTHROPIC_API_KEY
+npm run db:push         # create the SQLite database in data/
+npm run dev             # web on http://localhost:5173, API on :3001
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Settings (`.env`):
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+| Variable | Default | Meaning |
+|---|---|---|
+| `OLLAMA_MODEL` | `qwen3:8b` | Local model for the agent and the eval judge |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
+| `ANTHROPIC_API_KEY` | not set | If set, chat uses the Claude API (plain chat, no tools) instead of the agent |
+| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model when the key is set |
+| `AGENT_MODE` | single agent | `team` or `handoff` |
+| `AGENT_MODEL` | Ollama | `fake` runs a scripted model, for testing without an LLM |
+| `PORT` | `3001` | API port |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Tests and evals
 
+```bash
+npm test                                  # unit tests, milliseconds, no LLM
+npm run eval                              # all eval cases, 3 runs each
+EVAL_RUNS=5 EVAL_FILTER=budget npm run eval   # 5 runs, only cases whose name contains "budget"
+```
+
+Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can check which tool was called, its arguments, the dates a forecast covered, that no tool was called, and a criterion for the LLM judge ([judge.ts](server/evals/judge.ts)).
+
+Each case runs several times because the model does not answer the same way every time. A full run takes about half an hour on local Ollama.
+
+### Results
+
+| Date | Model | Change | Result |
+|---|---|---|---|
+| 2026-12-16 | gemma4 | Whole app switched to English | 30/33; "weather Saturday to Tuesday" 0/3 |
+| 2026-12-16 | gemma4 | Weekday names resolved in code (`startDay`, `endDay`) | "weather Saturday to Tuesday" 3/3 |
+
+## Project layout
+
+```
+src/                 React chat UI
+server/index.ts      Express API, streams events as NDJSON
+server/agent/        agent loop, model adapters (Ollama, fake), team modes
+server/mcp/          MCP tool server and tools
+server/db/           SQLite schema and chat storage
+server/evals/        eval cases, runner, LLM judge
 ```

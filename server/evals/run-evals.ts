@@ -18,6 +18,7 @@ const selected = FILTER
 interface ToolCall {
   name: string;
   input: Record<string, unknown>;
+  output: string;
 }
 
 /** Result of running one question once. */
@@ -41,6 +42,16 @@ function inputMatches(
   });
 }
 
+/** Dates at the start of forecast lines, e.g. "2026-12-19: 5°C to 11°C". */
+function datesIn(output: string): string[] {
+  return output.match(/^\d{4}-\d{2}-\d{2}/gm) ?? [];
+}
+
+function coversDates(output: string, dates: { start: string; end: string }): boolean {
+  const days = datesIn(output);
+  return days[0] === dates.start && days.at(-1) === dates.end;
+}
+
 /**
  * Returns null if it passed, or the reason why it failed.
  * Cheap checks first, then the judge (slow and fallible).
@@ -50,7 +61,7 @@ async function check(
   calls: ToolCall[],
   answer: string,
 ): Promise<string | null> {
-  const { tool, input, noTools, judge: criterion } = testCase.expect;
+  const { tool, input, dates, noTools, judge: criterion } = testCase.expect;
   const called = calls.map((call) => call.name).join(", ") || "none";
 
   if (noTools && calls.length > 0) {
@@ -66,6 +77,10 @@ async function check(
     if (input && !rightTool.some((call) => inputMatches(call.input, input))) {
       const got = rightTool.map((call) => JSON.stringify(call.input)).join(" | ");
       return `wrong arguments: ${got}`;
+    }
+    if (dates && !rightTool.some((call) => coversDates(call.output, dates))) {
+      const got = rightTool.map((call) => datesIn(call.output).join("..")).join(" | ");
+      return `wrong dates: expected ${dates.start}..${dates.end}, got ${got || "none"}`;
     }
   }
 
@@ -84,9 +99,10 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
   // so the agent works exactly as in the app.
   const calls: ToolCall[] = [];
   const realRunTool = agent.runTool;
-  agent.runTool = (name, input) => {
-    calls.push({ name, input: input as Record<string, unknown> });
-    return realRunTool(name, input);
+  agent.runTool = async (name, input) => {
+    const output = await realRunTool(name, input);
+    calls.push({ name, input: input as Record<string, unknown>, output: output.text });
+    return output;
   };
 
   let answer = "";
