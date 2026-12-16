@@ -57,7 +57,7 @@ export function registerTripWeatherTool(server: McpServer) {
     "get_trip_weather",
     {
       description:
-        "Returns weather for a trip period. Automatically chooses source: for dates within next 16 days gives day-by-day forecast, for later dates gives average climate for those months. Use for any question about weather during a trip. For dates send startDate and endDate; for weekday names like \"from Saturday to Tuesday\" send startDay and endDay instead and the tool works out the dates.",
+        "Returns weather for a trip period. Automatically chooses source: for dates within next 16 days gives day-by-day forecast, for later dates gives average climate for those months. Use for any question about weather during a trip. For dates send startDate and endDate; for weekday names like \"from Saturday to Tuesday\" send startDay and endDay instead; for a length like \"for 5 days\" or \"4 nights\" send days or nights. The tool works out the dates.",
       inputSchema: {
         city: z
           .string()
@@ -86,7 +86,25 @@ export function registerTripWeatherTool(server: McpServer) {
           .enum(WEEKDAYS)
           .optional()
           .describe(
-            "Weekday the trip ends, when the user names a day. Means the first such day after the start. Leave out for a single day.",
+            "Weekday the trip ends. Send only if the user named the end day; never work it out from a length. Means the first such day after the start.",
+          ),
+        days: z
+          .number()
+          .int()
+          .min(0)
+          .max(16)
+          .optional()
+          .describe(
+            "Trip length in days, when the user says e.g. \"for 5 days\". The start day counts. Copy the user's number. For a single day, like \"on Saturday\", send 1.",
+          ),
+        nights: z
+          .number()
+          .int()
+          .min(1)
+          .max(15)
+          .optional()
+          .describe(
+            "Trip length in nights, when the user says e.g. \"4 nights\". Copy the user's number.",
           ),
       },
     },

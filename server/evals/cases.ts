@@ -53,6 +53,8 @@ function ymd(date: Date): string {
 
 const saturday = next(6);
 const tuesday = next(2, saturday);
+const saturdayPlus4 = new Date(saturday);
+saturdayPlus4.setDate(saturday.getDate() + 4);
 
 export const cases: EvalCase[] = [
   // --- Weather right now ---
@@ -116,6 +118,15 @@ export const cases: EvalCase[] = [
       tool: "get_trip_weather",
       input: { city: "Paris" },
       dates: { start: ymd(saturday), end: ymd(tuesday) },
+    },
+  },
+  {
+    name: "weather Saturday for 5 days, Paris",
+    question: "What will the weather be like in Paris from Saturday for 5 days?",
+    expect: {
+      tool: "get_trip_weather",
+      input: { city: "Paris" },
+      dates: { start: ymd(saturday), end: ymd(saturdayPlus4) },
     },
   },
 

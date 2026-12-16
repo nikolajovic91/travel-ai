@@ -79,7 +79,10 @@ async function check(
       return `wrong arguments: ${got}`;
     }
     if (dates && !rightTool.some((call) => coversDates(call.output, dates))) {
-      const got = rightTool.map((call) => datesIn(call.output).join("..")).join(" | ");
+      const got = rightTool
+        .map((call) => datesIn(call.output))
+        .map((days) => (days.length ? `${days[0]}..${days.at(-1)}` : "no dates"))
+        .join(" | ");
       return `wrong dates: expected ${dates.start}..${dates.end}, got ${got || "none"}`;
     }
   }

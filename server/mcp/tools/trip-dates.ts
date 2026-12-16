@@ -15,6 +15,8 @@ export interface TripDatesInput {
   endDate?: string;
   startDay?: Weekday;
   endDay?: Weekday;
+  days?: number;
+  nights?: number;
 }
 
 export function addDays(date: string, days: number): string {
@@ -32,8 +34,9 @@ function nextWeekday(after: string, day: Weekday): string {
 
 /**
  * Small models cannot reliably turn "from Saturday to Tuesday" into dates, so
- * they send the day names and this does the math. An explicit date wins over
- * a day name. All dates are YYYY-MM-DD.
+ * they send the day names or the trip length and this does the math. An
+ * explicit date wins over a day name, and a named end wins over a length.
+ * All dates are YYYY-MM-DD.
  */
 export function resolveTripDates(
   input: TripDatesInput,
@@ -46,8 +49,17 @@ export function resolveTripDates(
       "The trip start is unknown. Send startDate, or startDay if the user named a weekday.",
     );
   }
-  const endDate =
-    input.endDate ??
-    (input.endDay ? nextWeekday(startDate, input.endDay) : startDate);
-  return { startDate, endDate };
+  return { startDate, endDate: resolveEnd(input, startDate) };
+}
+
+function resolveEnd(input: TripDatesInput, startDate: string): string {
+  if (input.endDate) return input.endDate;
+  if (input.endDay) return nextWeekday(startDate, input.endDay);
+  // 4 nights from Saturday: the first night is Saturday evening, so it ends Wednesday.
+  if (input.nights !== undefined) return addDays(startDate, input.nights);
+  // 5 days from Saturday include Saturday; 0 days is a day trip.
+  if (input.days !== undefined) return addDays(startDate, Math.max(input.days, 1) - 1);
+  throw new Error(
+    'The trip length is unknown. Ask the user how many days or nights the trip is, or until which day. For a single day, like "on Saturday", send days: 1.',
+  );
 }

@@ -20,14 +20,14 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 
 - **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
-- **Evals**: 11 test questions, each run several times, checked by code and by an LLM judge.
+- **Evals**: 12 test questions, each run several times, checked by code and by an LLM judge.
 
 ## Design decisions
 
 **Deterministic work goes in code, not in the model.** Small models are unreliable at arithmetic and date math. So:
 - `estimate_budget` does the sums; the model only passes the prices.
 - `get_trip_weather` decides between a real forecast and monthly climate from the dates.
-- For "from Saturday to Tuesday" the model sends the weekday names (`startDay`, `endDay`) and [trip-dates.ts](server/mcp/tools/trip-dates.ts) works out the dates. Before this, the local model got the dates wrong in 3 out of 3 eval runs.
+- For "from Saturday to Tuesday" the model sends the weekday names (`startDay`, `endDay`), and for "for 5 days" or "4 nights" it sends the number (`days`, `nights`). [trip-dates.ts](server/mcp/tools/trip-dates.ts) works out the dates. Before this, the local model got the dates wrong in 3 out of 3 eval runs. If the user gives no end and no length, the tool tells the model to ask.
 
 **Tools are described for the model.** Tool descriptions say when to use the tool and what it cannot do, and error messages tell the model what to send instead.
 
@@ -74,6 +74,8 @@ Each case runs several times because the model does not answer the same way ever
 |---|---|---|---|
 | 2026-12-16 | gemma4 | Whole app switched to English | 30/33; "weather Saturday to Tuesday" 0/3 |
 | 2026-12-16 | gemma4 | Weekday names resolved in code (`startDay`, `endDay`) | "weather Saturday to Tuesday" 3/3 |
+| 2026-12-16 | gemma4 | New case "weather Saturday for 5 days" | 0/3: the model guessed the end day |
+| 2026-12-16 | gemma4 | Trip length resolved in code (`days`, `nights`) | 4 weather cases, 1 run each: all pass |
 
 ## Project layout
 
