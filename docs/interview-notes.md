@@ -4,6 +4,19 @@ Objašnjenja iz rada na travel-ai i pitanja koja mogu da dođu na FDE intervjuu.
 
 ---
 
+## Uzorni odgovori
+
+### "How does your agent work, and how do you know it works?" (M0)
+Odgovor ima dva dela: **kako radi** (tok) i **kako znaš** (merenje). Lako se preskoči prvi deo. Ne tvrdi "radi dobro" uopšteno: reci na čemu je izmereno.
+
+> *"A user question goes to the model together with tool descriptions. The model picks a tool, my loop runs it over MCP (weather or budget), sends the result back, and repeats until the model answers. Anything deterministic, like dates or sums, is done in code, because small models get it wrong.*
+>
+> *I know it works from two layers of tests. Unit tests check that code, in milliseconds. Evals check the model's behavior on 12 scenarios, each run several times, with code checks and an LLM judge.*
+>
+> *Example: when I switched from a local model to Claude Haiku, the off-topic case went from 3/3 to 0/3, because Haiku gave a recipe. The scope rule had never been in the prompt; the small model just happened to decline. I added the rule and got 5/5 on both models."*
+
+---
+
 ## Evals
 
 ### Eval-driven development
