@@ -21,6 +21,7 @@
 | Model | Pass rate | Time | Cost |
 |---|---|---|---|
 | gemma4 (Ollama) | 35/36 | ~5–6 min (about 9 s per run) | $0 |
+| qwen3:8b (Ollama) | 31/36 | ~20 min (32.5 s per run) | $0 |
 | Claude Haiku 5.5 | 33/36, then sarma 5/5 with the scope rule | 112 s | $0.028 |
 
 ## Left for later

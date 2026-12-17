@@ -105,6 +105,7 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-16 | gemma4 | Prompt rule: weekday names mean the coming days, never ask for the year | Saturday cases, 10 runs each: 10/10 and 9/10 (the one failure was the weather API, not the model) |
 | 2026-12-17 | Claude Haiku 5.5 | First run on Claude, same prompt | 33/36 (92%); "off topic, sarma" 0/3: Haiku gives the recipe. 112 s total, $0.028 |
 | 2026-12-17 | Haiku 5.5 and gemma4 | Scope rule in the prompt: travel only, food as part of a trip is in, recipes are out | sarma and Lisbon, 5 runs each: 5/5 on both models |
+| 2026-12-17 | qwen3:8b (Ollama) | Same prompt and cases as gemma4, to compare local models | 31/36 (86%), 32.5 s per run (gemma4: 35/36, about 9 s). "budget, Vienna" 1/3: multiplies the hotel price itself instead of calling the budget tool. "Saturday to Tuesday" 0/3: calls get_forecast for 5 days and labels Friday Dec 18 as Saturday. Stays on gemma4. |
 
 ## Project layout
 
