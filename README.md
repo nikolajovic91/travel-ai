@@ -67,7 +67,7 @@ Settings (`.env`):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OLLAMA_MODEL` | `qwen3:8b` | Local model for the agent and the eval judge |
+| `OLLAMA_MODEL` | `gemma4` | Local model for the agent and the eval judge. `qwen3:8b` is a weaker second model for checking prompt and tool description changes |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
 | `AGENT_PROVIDER` | `ollama` | `claude` runs the agent on the Claude API; `fake` runs a scripted model, for testing without an LLM |
 | `ANTHROPIC_API_KEY` | not set | Claude credentials (or sign in with `ant auth login`). Only makes Claude available; it does not turn it on |

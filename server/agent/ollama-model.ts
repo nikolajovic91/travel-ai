@@ -3,7 +3,7 @@ import type { Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
 import type { ModelResponse } from "./fake-model.ts";
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
-export const OLLAMA_MODEL = process.env.OLLAMA_MODEL ?? "qwen3:8b";
+export const OLLAMA_MODEL = process.env.OLLAMA_MODEL ?? "gemma4";
 
 // Ollama understands the same message format as the Claude API, so the
 // Anthropic SDK works against it. The key is ignored, but the SDK needs one.
