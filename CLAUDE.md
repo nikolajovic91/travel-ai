@@ -6,7 +6,7 @@ Trip-planning chat agent: React UI, Express API, own agent loop, MCP tools, SQLi
 
 - `npm test`: unit tests (fast, no LLM). Run before every commit.
 - `npx tsc -b` and `npm run lint`: type check and lint. Run before every commit.
-- `npm run eval`: agent evals on local Ollama, about 9 s per run, so 5–6 min for the full suite. Use `EVAL_FILTER=<part of case name>` to run only what changed, and run it in the background.
+- `npm run eval`: agent evals on local Ollama, about 9 s per run, so 5–6 min for the full suite. Use `EVAL_FILTER=<part of case name>` to run only what changed. The user runs evals in their own terminal: give them the exact command and wait for the pasted output.
 - `AGENT_PROVIDER=fake npx tsx server/agent/run-agent.ts`: quick end-to-end check without an LLM.
 - The agent runs on Ollama by default. Use Claude only when asked, per command: `AGENT_PROVIDER=claude npm run eval` (costs money). Never set `AGENT_PROVIDER=claude` in `.env`.
 
