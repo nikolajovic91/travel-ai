@@ -93,6 +93,11 @@ Agent petlja poziva `callModel()` i ne zna koji model radi. Izbor je u jednom fa
 
 **Kako reći:** *"Model choice is one switch at the edge, not scattered through the code. And anything that costs money is opt-in per run, never a default."*
 
+### Tokeni sa lokalnog modela nisu cena na API-ju
+Ollama za isti prompt prijavljuje nekoliko stotina ulaznih tokena, a Claude oko 3.600. Ollama verovatno broji samo deo prompta koji nije bio u njenom kešu. Takođe, svaki model ima svoj tokenizer, pa se ni broj tokena za isti tekst ne poklapa. Za procenu cene meri na modelu koji ćeš plaćati.
+
+**Kako reći:** *"I estimate cost from the provider's own usage numbers on real traffic, not from token counts of a different model."*
+
 ### Kako se računa cena poziva
 Odgovor vraća `usage.input_tokens` i `usage.output_tokens`; cena po milionu tokena je poznata unapred. Cena = `ulaz / 1e6 × ulazna cena + izlaz / 1e6 × izlazna cena`. Agent pravi više poziva po pitanju (model → alat → model), pa se sabira po pozivu. Izlazni tokeni su obično 5× skuplji od ulaznih.
 

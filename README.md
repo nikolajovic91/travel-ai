@@ -23,6 +23,22 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
 - **Evals**: 12 test questions, each run several times, checked by code and by an LLM judge.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["React chat UI<br/>(Vite)"] -- "POST /api/chat<br/>NDJSON stream" --> API["Express API<br/>server/index.ts"]
+    API --> Agent["Agent loop<br/>agent.ts"]
+    API <--> DB[("SQLite<br/>chat history")]
+    Agent --> Provider["provider.ts"]
+    Provider --> Ollama["Ollama<br/>(default, local)"]
+    Provider -.-> Claude["Claude API<br/>(opt-in)"]
+    Agent -- "MCP over stdio" --> MCP["MCP tool server<br/>5 tools"]
+    MCP --> OM["Open-Meteo API"]
+```
+
+One request: the UI sends the conversation, the API loads the saved history and runs the agent loop. The loop calls the model through `provider.ts`; when the model asks for a tool, the loop calls the MCP tool server, which does the math or calls Open-Meteo, and sends the result back to the model. Text and tool events stream to the UI as they happen, and the new messages are saved.
+
 ## Design decisions
 
 **Deterministic work goes in code, not in the model.** Small models are unreliable at arithmetic and date math. So:
@@ -73,7 +89,9 @@ The eval ends with the time per run and the agent's tokens and cost. The LLM jud
 
 Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can check which tool was called, its arguments, the dates a forecast covered, that no tool was called, and a criterion for the LLM judge ([judge.ts](server/evals/judge.ts)).
 
-Each case runs several times because the model does not answer the same way every time. A full run takes about half an hour on local Ollama.
+Each case runs several times because the model does not answer the same way every time. A full run takes 5–6 minutes on local Ollama (about 9 s per run) and about 2 minutes on Claude Haiku 5.5.
+
+Token counts from Ollama are not comparable with Claude's: Ollama seems to count only the part of the prompt it has not cached, so it reports a few hundred input tokens where Claude reports about 3,600 for the same request. Use Claude's numbers for cost estimates.
 
 ### Results
 
@@ -86,6 +104,7 @@ Each case runs several times because the model does not answer the same way ever
 | 2026-12-16 | gemma4 | **Baseline**, full run | **35/36 (97%)**; "weather Saturday to Tuesday" 2/3 |
 | 2026-12-16 | gemma4 | Prompt rule: weekday names mean the coming days, never ask for the year | Saturday cases, 10 runs each: 10/10 and 9/10 (the one failure was the weather API, not the model) |
 | 2026-12-17 | Claude Haiku 5.5 | First run on Claude, same prompt | 33/36 (92%); "off topic, sarma" 0/3: Haiku gives the recipe. 112 s total, $0.028 |
+| 2026-12-17 | Haiku 5.5 and gemma4 | Scope rule in the prompt: travel only, food as part of a trip is in, recipes are out | sarma and Lisbon, 5 runs each: 5/5 on both models |
 
 ## Project layout
 
@@ -97,4 +116,5 @@ server/mcp/          MCP tool server and tools
 server/db/           SQLite schema and chat storage
 server/evals/        eval cases, runner, LLM judge
 docs/decisions/      architecture decision records (ADRs)
+docs/modules/        what each learning module changed and why
 ```
