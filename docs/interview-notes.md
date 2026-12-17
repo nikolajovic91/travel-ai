@@ -37,6 +37,11 @@ Kad eval padne, prvo proveri **čiji** je pad. Model može da pošalje savršene
 
 **Kako reći:** *"Before touching the prompt, I check whose failure it is: the model's, the tool's, or an external API's. They need different fixes."*
 
+### Rezultat evala važi za model na kom je izmeren
+Prompt nigde nije rekao šta je van teme. Mali lokalni model (gemma4) je sam odbijao recept za sarmu (3/3), a Claude Haiku 5.5 je dao recept sva tri puta (0/3). "Pametniji" model nije bolji na svakom slučaju: bio je korisniji, a pravilo nije postojalo. Mali model je slučajno pokrivao rupu u promptu.
+
+**Kako reći:** *"When we switched models, one case went from 3/3 to 0/3. The rule was never in the prompt; the old model just happened to behave. Every model change means re-running the whole eval suite."*
+
 ### Eval proverava ishod, ne implementaciju
 Eval je proveravao argumente `startDate`/`endDate`. Kad je model počeo da šalje `startDay: "saturday"`, eval bi pao iako je sve tačno. Sada proverava koje je datume prognoza stvarno pokrila.
 

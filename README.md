@@ -85,6 +85,7 @@ Each case runs several times because the model does not answer the same way ever
 | 2026-12-16 | gemma4 | Trip length resolved in code (`days`, `nights`) | 4 weather cases, 1 run each: all pass |
 | 2026-12-16 | gemma4 | **Baseline**, full run | **35/36 (97%)**; "weather Saturday to Tuesday" 2/3 |
 | 2026-12-16 | gemma4 | Prompt rule: weekday names mean the coming days, never ask for the year | Saturday cases, 10 runs each: 10/10 and 9/10 (the one failure was the weather API, not the model) |
+| 2026-12-17 | Claude Haiku 5.5 | First run on Claude, same prompt | 33/36 (92%); "off topic, sarma" 0/3: Haiku gives the recipe. 112 s total, $0.028 |
 
 ## Project layout
 
