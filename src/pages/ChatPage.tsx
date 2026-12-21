@@ -1,8 +1,13 @@
 import { useEffect, useRef } from "react";
 import { Navigate, useParams } from "react-router-dom";
-import type { Chat } from "../types";
+import type { Chat, ChatUsage } from "../types";
 import ChatMessage from "../components/ChatMessage";
 import ChatInput from "../components/ChatInput";
+
+function usageText(usage: ChatUsage): string {
+  const tokens = (n: number) => n.toLocaleString("en-US");
+  return `${tokens(usage.inputTokens)} tokens in, ${tokens(usage.outputTokens)} out, $${usage.costUsd.toFixed(4)}`;
+}
 
 interface ChatPageProps {
   chats: Chat[];
@@ -35,6 +40,11 @@ function ChatPage({ chats, pendingChatIds, onSend }: ChatPageProps) {
           <h1 className="chat__title">Planning: {chat.title}</h1>
           <p className="chat__subtitle">{pending ? "Assistant is typing…" : "AI assistant is online"}</p>
         </div>
+        {chat.usage && chat.usage.inputTokens > 0 && (
+          <p className="chat__usage" title="Every model call in this conversation">
+            {usageText(chat.usage)}
+          </p>
+        )}
       </header>
 
       <div className="chat__messages" ref={messagesRef} aria-live="polite">

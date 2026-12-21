@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchChats, streamChat } from "../api/chat";
 import { GREETING } from "../data/chats";
-import type { Chat, Message, ToolCall } from "../types";
+import type { Chat, ChatUsage, Message, ToolCall } from "../types";
 
 const NEW_CHAT_TITLE = "New conversation";
 
@@ -24,6 +24,14 @@ function finishTool(
   return tools.map((tool, i) =>
     i === index ? { ...tool, status: isError ? "error" : "done" } : tool,
   );
+}
+
+function addUsage(total: ChatUsage | undefined, call: ChatUsage): ChatUsage {
+  return {
+    inputTokens: (total?.inputTokens ?? 0) + call.inputTokens,
+    outputTokens: (total?.outputTokens ?? 0) + call.outputTokens,
+    costUsd: (total?.costUsd ?? 0) + call.costUsd,
+  };
 }
 
 function greeting(): Message {
@@ -157,6 +165,11 @@ export function useChats() {
             patchAssistant((m) => ({
               ...m,
               tools: [...(m.tools ?? []), tool],
+            }));
+          } else if (event.type === "usage") {
+            updateChat(chatId, (c) => ({
+              ...c,
+              usage: addUsage(c.usage, event.usage),
             }));
           } else if (event.type === "tool_end") {
             patchAssistant((m) => ({

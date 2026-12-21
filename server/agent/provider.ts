@@ -37,22 +37,24 @@ export interface ModelUsage {
   costUsd: number;
 }
 
-const usageListeners: ((usage: ModelUsage) => void)[] = [];
-
-export function onModelUsage(listener: (usage: ModelUsage) => void): void {
-  usageListeners.push(listener);
+export interface ModelCall {
+  response: ModelResponse;
+  usage: ModelUsage;
 }
 
-function reportUsage(model: string, usage: Anthropic.Usage): void {
+/** Tokens and cost of one call. Models without a price (local ones) cost 0. */
+export function usageOf(
+  model: string,
+  usage: { input_tokens: number; output_tokens: number },
+): ModelUsage {
   const price = PRICES[model] ?? { input: 0, output: 0 };
-  const report: ModelUsage = {
+  return {
     model,
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
     costUsd:
       (usage.input_tokens * price.input + usage.output_tokens * price.output) / 1e6,
   };
-  for (const listener of usageListeners) listener(report);
 }
 
 export function providerName(): string {
@@ -68,7 +70,7 @@ async function claudeModel(
   messages: Anthropic.MessageParam[],
   tools: Anthropic.Tool[],
   onText: (delta: string) => void,
-): Promise<ModelResponse> {
+): Promise<ModelCall> {
   claude ??= new Anthropic();
   const stream = claude.messages.stream({
     model: CLAUDE_MODEL,
@@ -81,20 +83,25 @@ async function claudeModel(
   });
   stream.on("text", onText);
   const response = await stream.finalMessage();
-  reportUsage(CLAUDE_MODEL, response.usage);
   if (response.stop_reason === "refusal") {
     throw new Error("Claude declined to answer this request.");
   }
-  return { stop_reason: response.stop_reason, content: response.content };
+  return {
+    response: { stop_reason: response.stop_reason, content: response.content },
+    usage: usageOf(CLAUDE_MODEL, response.usage),
+  };
 }
 
-/** One model call. Which model runs is chosen once, by AGENT_PROVIDER. */
+/**
+ * One model call and what it used. Which model runs is chosen once, by
+ * AGENT_PROVIDER.
+ */
 export async function callModel(
   system: string,
   messages: Anthropic.MessageParam[],
   tools: Anthropic.Tool[],
   onText: (delta: string) => void,
-): Promise<ModelResponse> {
+): Promise<ModelCall> {
   if (PROVIDER === "claude") return claudeModel(system, messages, tools, onText);
 
   if (PROVIDER === "fake") {
@@ -102,10 +109,9 @@ export async function callModel(
     for (const block of response.content) {
       if (block.type === "text") onText(block.text);
     }
-    return response;
+    return { response, usage: usageOf("fake", { input_tokens: 0, output_tokens: 0 }) };
   }
 
   const { response, usage } = await ollamaModel(system, messages, tools, onText);
-  reportUsage(OLLAMA_MODEL, usage);
-  return response;
+  return { response, usage: usageOf(OLLAMA_MODEL, usage) };
 }

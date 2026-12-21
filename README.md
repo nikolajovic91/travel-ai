@@ -21,6 +21,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 
 - **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
+- **Cost per conversation**: every model call's tokens and cost go into the `model_calls` table, one row per call, and the chat header shows the conversation's total. The agent loop reports usage as an event, so each call belongs to its own request even when several users chat at once. Each call is saved as soon as it is made, so a request that fails halfway still counts what it used; its messages are saved only after a full successful turn.
 - **Evals**: 12 test questions, each run several times, checked by code and by an LLM judge.
 
 ## Architecture

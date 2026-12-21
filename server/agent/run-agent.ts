@@ -1,13 +1,6 @@
 import { runAgent } from "./agent.ts";
 import { connectTravelTools } from "./mcp-tools.ts";
-import { onModelUsage } from "./provider.ts";
 import { travelAgent } from "./travel-agent.ts";
-
-onModelUsage((usage) => {
-  console.log(
-    `\n[${usage.model}] ${usage.inputTokens} in, ${usage.outputTokens} out, $${usage.costUsd.toFixed(5)}`,
-  );
-});
 
 const client = await connectTravelTools();
 try {
@@ -18,11 +11,16 @@ try {
     (event) => {
       if (event.type === "text") {
         process.stdout.write(event.text);
+      } else if (event.type === "usage") {
+        const { model, inputTokens, outputTokens, costUsd } = event.usage;
+        console.log(
+          `\n[${model}] ${inputTokens} in, ${outputTokens} out, $${costUsd.toFixed(5)}`,
+        );
       } else if (event.type === "tool_start") {
         console.log(
           `\nTool started: ${event.name}(${JSON.stringify(event.input)})`,
         );
-      } else {
+      } else if (event.type === "tool_end") {
         console.log(
           `Tool finished: ${event.name}${event.isError ? " (error)" : ""}`,
         );

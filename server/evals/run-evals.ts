@@ -1,7 +1,7 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { runAgent } from "../agent/agent.ts";
 import { connectTravelTools } from "../agent/mcp-tools.ts";
-import { onModelUsage, providerName } from "../agent/provider.ts";
+import { providerName, type ModelUsage } from "../agent/provider.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
 import { cases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
@@ -119,6 +119,7 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
       [{ role: "user", content: testCase.question }],
       (event) => {
         if (event.type === "text") answer += event.text;
+        if (event.type === "usage") addUsage(event.usage);
       },
     );
     return { failure: await check(testCase, calls, answer), calls, answer };
@@ -137,11 +138,11 @@ function formatCalls(calls: ToolCall[]): string {
 
 // The judge runs on Ollama and is not counted: this is what the agent costs.
 const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
-onModelUsage((call) => {
+function addUsage(call: ModelUsage): void {
   usage.inputTokens += call.inputTokens;
   usage.outputTokens += call.outputTokens;
   usage.costUsd += call.costUsd;
-});
+}
 const startedAt = Date.now();
 
 const client = await connectTravelTools();

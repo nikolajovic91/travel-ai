@@ -9,6 +9,11 @@ function print(event: AgentEvent): void {
     console.log(
       `\nTool started: ${event.name}(${JSON.stringify(event.input)})`,
     );
+  } else if (event.type === "usage") {
+    const { model, inputTokens, outputTokens, costUsd } = event.usage;
+    console.log(
+      `\n[${model}] ${inputTokens} in, ${outputTokens} out, $${costUsd.toFixed(5)}`,
+    );
   } else {
     console.log(
       `Tool finished: ${event.name}${event.isError ? " (error)" : ""}`,

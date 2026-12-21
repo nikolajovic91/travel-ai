@@ -16,10 +16,18 @@ export interface MessageTiming {
   totalMs?: number;
 }
 
+/** Tokens and cost of every model call in a chat, summed. */
+export interface ChatUsage {
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
 export interface Chat {
   id: string;
   title: string;
   messages: Message[];
+  usage?: ChatUsage;
 }
 export type ToolStatus = "running" | "done" | "error";
 

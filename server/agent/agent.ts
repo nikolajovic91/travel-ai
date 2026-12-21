@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ToolOutput } from "./mcp-tools.ts";
-import { callModel } from "./provider.ts";
+import { callModel, type ModelUsage } from "./provider.ts";
 
 export interface AgentSetup {
   system: string;
@@ -14,7 +14,9 @@ const MAX_STEPS = 5;
 export type AgentEvent =
   | { type: "text"; text: string }
   | { type: "tool_start"; name: string; input: unknown }
-  | { type: "tool_end"; name: string; isError: boolean };
+  | { type: "tool_end"; name: string; isError: boolean }
+  /** Tokens and cost of one model call; a turn can have several. */
+  | { type: "usage"; usage: ModelUsage };
 
 export async function runAgent(
   agent: AgentSetup,
@@ -32,7 +34,13 @@ export async function runAgent(
       onEvent({ type: "text", text: separator + delta });
     };
 
-    const response = await callModel(agent.system, messages, agent.tools, onText);
+    const { response, usage } = await callModel(
+      agent.system,
+      messages,
+      agent.tools,
+      onText,
+    );
+    onEvent({ type: "usage", usage });
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "max_tokens") {

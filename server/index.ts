@@ -2,12 +2,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import express from "express";
 
 import { runAgent, type AgentEvent } from "./agent/agent.ts";
-import { onModelUsage, providerName } from "./agent/provider.ts";
+import { providerName } from "./agent/provider.ts";
 import { connectTravelTools } from "./agent/mcp-tools.ts";
 import { teamAgent } from "./agent/team.ts";
 import { travelAgent } from "./agent/travel-agent.ts";
 import {
   appendMessages,
+  appendModelCall,
+  chatUsage,
   listChats,
   loadMessages,
   saveChat,
@@ -45,6 +47,7 @@ app.get("/api/chats", (_req, res) => {
       id: chat.id,
       title: chat.title,
       messages: toMessageViews(loadMessages(chat.id)),
+      usage: chatUsage(chat.id),
     })),
   );
 });
@@ -69,10 +72,13 @@ app.post("/api/chat", async (req, res) => {
   // not in the database yet starts from the text history the browser sent.
   const saved = chatId ? loadMessages(chatId) : [];
   const messages = saved.length > 0 ? [...saved, question] : textHistory;
+  // The chat row is saved before the agent runs, so each model call can be
+  // saved as soon as it is made: tokens are paid for even if the request
+  // fails later. Messages are saved only after a full successful turn, so the
+  // history never ends in a tool call without its result.
+  if (chatId) saveChat(chatId, body.title ?? "Conversation");
   const saveNewMessages = () => {
-    if (!chatId) return;
-    saveChat(chatId, body.title ?? "Conversation");
-    appendMessages(chatId, messages.slice(saved.length));
+    if (chatId) appendMessages(chatId, messages.slice(saved.length));
   };
 
   // Newline-delimited JSON events: {type:"text"|"error"|"done", ...}
@@ -82,7 +88,16 @@ app.post("/api/chat", async (req, res) => {
     res.write(JSON.stringify(event) + "\n");
 
   try {
-    const onEvent = (event: AgentEvent) => send(event);
+    const onEvent = (event: AgentEvent) => {
+      if (event.type === "usage") {
+        const { model, inputTokens, outputTokens, costUsd } = event.usage;
+        console.log(
+          `[${model}] ${inputTokens} in, ${outputTokens} out, $${costUsd.toFixed(5)}`,
+        );
+        if (chatId) appendModelCall(chatId, event.usage);
+      }
+      send(event);
+    };
 
     const mode = process.env.AGENT_MODE;
     const agent =
@@ -107,12 +122,6 @@ app.post("/api/chat", async (req, res) => {
   } finally {
     res.end();
   }
-});
-
-onModelUsage((usage) => {
-  console.log(
-    `[${usage.model}] ${usage.inputTokens} in, ${usage.outputTokens} out, $${usage.costUsd.toFixed(5)}`,
-  );
 });
 
 app.listen(PORT, () => {

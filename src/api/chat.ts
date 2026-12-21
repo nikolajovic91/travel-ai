@@ -1,9 +1,10 @@
-import type { Chat, Message } from "../types";
+import type { Chat, ChatUsage, Message } from "../types";
 
 export type StreamEvent =
   | { type: "text"; text: string }
   | { type: "tool_start"; name: string; input: unknown }
   | { type: "tool_end"; name: string; isError: boolean }
+  | { type: "usage"; usage: ChatUsage }
   | { type: "error"; message: string }
   | { type: "done" };
 
