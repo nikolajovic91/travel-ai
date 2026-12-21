@@ -202,6 +202,42 @@ Posledice za klijenta sa korisnicima na srpskom: veća cena (ulaz i izlaz), kont
 
 **Kako reći:** *"Tokenizers are trained mostly on English, so other languages split into more tokens. I measured it on our model: the same sentence in Serbian took 1.3x the tokens in Latin script and 1.6x in Cyrillic. That affects cost, latency, how fast the context fills up and often quality, so for a non-English client I measure on their real texts before quoting a price."*
 
+### Stop reasons
+Svaki odgovor modela ima `stop_reason`: zašto je model prestao da piše. Agent petlja na osnovu njega odlučuje šta dalje (`server/agent/agent.ts`).
+
+| vrednost | značenje | naša petlja |
+|---|---|---|
+| `end_turn` | model je sam završio odgovor (sa alatima ili bez njih) | `return`, odgovor je gotov |
+| `tool_use` | model traži alat | izvrši alate, vrati rezultate, nova runda |
+| `max_tokens` | odgovor je presečen na granici koju **mi** zadajemo za jedan odgovor (Ollama 1.024, Claude 16.000) | greška |
+| `stop_sequence` | model je napisao niz koji smo zadali kao znak za kraj | ne koristimo |
+| `refusal` | Claude odbija iz bezbednosnih razloga | greška u `provider.ts` |
+
+**Česta zabuna:** `max_tokens` **nije** context window. To je granica za dužinu jednog odgovora; kontekst može biti skoro prazan. Zato compact ili veći kontekst ne pomažu.
+
+Zašto greška, a ne presečen odgovor: presečen tekst izgleda kao ceo odgovor, a presečen poziv alata ima nevažeći ulaz (`{"city": "Ro`), pa bi alat radio sa pogrešnim podacima. Bolje glasno pući nego tiho pogrešiti. Umesto greške: povećati `max_tokens`, nastaviti odgovor (presečen tekst se vrati modelu da nastavi), tražiti kraći odgovor promptom, ili prikazati delimičan tekst uz upozorenje (samo za tekst, nikad za poziv alata).
+
+**Moj odgovor (21. 12. 2026):** `tool_use` tačno, `end_turn` skoro (mislio sam da dolazi tek posle alata), `stop_sequence` nisam znao. Za `max_tokens` sam mislio da je pun kontekst i predložio compact; to je zabuna iz tabele iznad.
+
+**Kako reći:** *"The agent loop is driven by stop_reason: tool_use means run the tools and loop again, end_turn means the answer is done. max_tokens is the output cap I set per response, not the context window, so I treat it as an error, because a truncated tool call has broken input. The fix is a higher cap or continuing the response, not a bigger context."*
+
+### Streaming i time-to-first-token
+**Streaming:** server šalje svaki deo odgovora čim nastane, umesto da čeka ceo odgovor. Model ne radi brže i server ne radi ništa paralelno (alati se pokreću tek posle poziva modela); menja se samo kada korisnik vidi tekst.
+
+**Dve latencije:** *actual (total) latency* je stvarno vreme do celog odgovora, *perceived latency* je koliko korisniku deluje da traje. Streaming popravlja samo perceived.
+
+**TTFT (time-to-first-token):** vreme od trenutka kad korisnik pošalje poruku do pojave prvog tokena na ekranu. Meri se odvojeno jer pokazuje perceived latency: streaming ne menja ukupno vreme, pa je TTFT broj koji pokazuje da li je pomogao.
+
+U praksi: TTFT je loš i kad je ukupno vreme dobro ako agent prvo poziva alate bez teksta (zato UI prikazuje status alata). Dug prompt kvari TTFT jer model prvo mora da obradi ceo ulaz (kod nas ~3.500 tokena); prompt caching (M7) skraćuje baš to.
+
+**Moj odgovor (21. 12. 2026):** do definicija sam došao uz više hintova. Prvo sam rekao da u toku streaminga „radimo u pozadini i zovemo alate“ (pogrešno), pa „streaming is calling a model“ (pogrešno), pa „TTFT is time until first token“ (ponavlja ime), pa „merenje počinje odmah“ (ne imenuje događaj). **Lekcija:** definicija mora da kaže od kog do kog događaja, imenovano.
+
+**NDJSON, SSE ili WebSockets.** WebSocket je trajna dvosmerna veza; SSE je HTTP odgovor kroz koji samo server šalje događaje (`EventSource`, sam se ponovo poveže, ali samo GET); NDJSON preko `fetch`-a je običan POST čiji se odgovor čita red po red (to radimo mi). Tokom odgovora LLM-a podaci idu samo od servera ka browseru, pa je WebSocket više nego što treba, a „više“ košta: server drži svaku vezu otvorenu, pri deployu sve veze puknu i svaki klijent mora ponovo da se poveže, a proxy i load balanceri moraju da ih podrže. Običan HTTP radi sa svim postojećim alatima (auth, logovi, load balanceri). Mi smo uzeli NDJSON umesto SSE jer šaljemo POST sa istorijom razgovora, a `EventSource` radi samo sa GET.
+
+**Kako reći (transport):** *"During an LLM answer data only flows from server to browser, so I use a streamed HTTP response, SSE or NDJSON, not WebSockets. A WebSocket means the server holds every connection open, they all drop on deploy and every client has to reconnect; plain HTTP works with the load balancers, auth and logging the client already has."*
+
+**Kako reći:** *"Streaming means the server sends each part of the answer as soon as it's generated. It doesn't make the model faster; it cuts perceived latency. That's why I track time-to-first-token, from when the user sends the message until the first token appears, separately from total latency."*
+
 ### Context window, context rot i lost in the middle
 **Context window** je granica koliko tokena staje u **jedan poziv**: ulaz (system prompt, opisi alata, cela istorija, rezultati alata) plus izlaz. Model nema pamćenje između poziva; sve što „zna“ o razgovoru je ono što mu ponovo pošaljemo.
 
