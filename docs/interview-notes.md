@@ -15,6 +15,51 @@ Odgovor ima dva dela: **kako radi** (tok) i **kako znaš** (merenje). Lako se pr
 >
 > *Example: when I switched from a local model to Claude Haiku, the off-topic case went from 3/3 to 0/3, because Haiku gave a recipe. The scope rule had never been in the prompt; the small model just happened to decline. I added the rule and got 5/5 on both models."*
 
+### "In long conversations the assistant ignores its rules and mixes up earlier answers. What's going on, and what would you do?" (M1)
+Odgovor ima tri dela: **uzrok**, **šta radiš** (više mera, ne jedna) i **kako proveriš**. Lako se zaboravi treći deo i ostane se na jednoj meri.
+
+> *"The model has no memory: every call resends the whole conversation, so the context keeps growing. Quality drops as it grows, which is context rot, and details in the middle get the least attention, which is lost in the middle. The rules sit at the very start, far from the end, and an old forecast ends up in the middle, so the model ignores the rules or mixes up the old answer.*
+>
+> *I'd keep the context small and relevant: summarize old turns into a short note with the key facts, trim large tool results, fetch only what's needed instead of carrying everything, and give sub-agents a clean context for their task. That also cuts cost, because every call pays for the whole history.*
+>
+> *To know it's fixed, I'd add an eval with a long conversation that asks about an earlier answer and checks that a rule still holds, and run it before and after."*
+
+**Moj odgovor (21. 12. 2026):** imenovao sam context rot i lost in the middle, objasnio da se početak i kraj pamte a sredina gubi, pomenuo halucinacije i predložio belešku sa ključnim činjenicama. Prošao bi, ali se ne bi izdvojio.
+
+Šta je bilo dobro:
+- Oba pojma imenovana i objašnjena.
+- Halucinacije kao posledica.
+- Beleška sa ključnim činjenicama je prava tehnika (*structured note-taking*), i do nje sam došao sam.
+
+Šta sam propustio:
+1. **Mehanizam:** model nema memoriju, svaki poziv ponovo šalje celu istoriju, zato kontekst raste. Jedna rečenica koja pokazuje da razumem uzrok, ne samo simptom.
+2. **Samo jedna mera.** Očekuje se 3–4: sažimanje starih poruka, skraćivanje velikih rezultata alata, dohvatanje samo relevantnog, pod-agenti sa čistim kontekstom. Moja beleška je jedna varijanta sažimanja.
+3. **Kako znam da je popravljeno.** Fali drugi put zaredom (i u M0). Uvek dodaj: eval sa dugim razgovorom, pre i posle.
+4. **Veza sa cenom:** manji kontekst je i jeftiniji, jer se svaki poziv plaća za celu istoriju.
+
+### "How would you estimate the monthly cost for a client whose users write in Serbian Cyrillic?" (M1)
+Isto važi i za *„Klijent kaže da je AI preskup. Kako bi to analizirao?“*
+
+> *"I don't estimate from message length. Every model call resends the system prompt, all tool descriptions and the whole history, and an agent makes several calls per question. On our agent a ten-token question costs about 3,500 input tokens on the first call alone. So I take 50 to 100 real conversations from the client, with permission and without personal data, run them through the actual agent on the model we'd use in production, and read the cost per whole conversation from the usage data we store per call.*
+>
+> *Monthly cost is the average cost per conversation times expected conversations, and I also look at the expensive tail, because long conversations grow faster than linearly. Cyrillic takes about 1.6x the tokens of English for the same text, but only the message text pays that, not the fixed English prompt, which is why I measure the whole system. If it's too expensive, prompt caching on the fixed part is the first lever."*
+
+**Moj odgovor (21. 12. 2026):** „izmerio bih na pravim porukama pa pomnožio brojem razgovora“, pa dopuna da ulazni tokeni rastu jer se šalje cela istorija. Srž dobra, rast dobar. Propušteno: fiksni deo (system prompt i alati, ~3.500 tokena po pozivu), da agent pravi više poziva i da svaki poziv ima i ulaz i izlaz, da se meri na produkcijskom modelu (drugi tokenizer), rep skupih razgovora i caching kao poluga.
+
+---
+
+## Šta me ističe na intervjuu (opšti obrazac)
+
+Ovo važi za skoro svako tehničko pitanje, ne samo za kontekst. Dobar odgovor ima ovaj redosled:
+
+1. **Mehanizam, pa simptom.** Prvo zašto se dešava (jedna rečenica), tek onda kako se zove. Imenovanje pojma bez uzroka zvuči kao naučeno napamet.
+2. **Više mera, poređanih.** Ne jedno rešenje, nego 3–4, i koje bih prvo probao i zašto (najjeftinije i najjednostavnije prvo).
+3. **Kako proveravam.** Eval ili metrika, pre i posle. To je rečenica koja razlikuje FDE-a od nekoga ko samo nabraja tehnike. **Ovo mi stalno fali.**
+4. **Trade-off ili cena.** Šta gubim (sažimanje gubi detalje, pod-agent ne vidi ceo razgovor) i koliko košta. Pokazuje da mislim kao neko ko isporučuje klijentu.
+5. **Primer iz mog projekta.** Jedan konkretan slučaj sa brojkom („Haiku 0/3 pa 5/5“, „Ollama 1.661 pa 35 tokena“, „A u Rimu?“ kod tima). Primer se pamti duže od definicije.
+
+Provera pre nego što završim odgovor: *da li sam rekao zašto, šta bih uradio, kako bih znao da radi i šta to košta?*
+
 ---
 
 ## Evals
@@ -59,6 +104,12 @@ Prompt nigde nije rekao šta je van teme. Mali lokalni model (gemma4) je sam odb
 Eval je proveravao argumente `startDate`/`endDate`. Kad je model počeo da šalje `startDay: "saturday"`, eval bi pao iako je sve tačno. Sada proverava koje je datume prognoza stvarno pokrila.
 
 **Kako reći:** *"Assert on outcomes, not on the exact tool call. Otherwise every valid refactor breaks the eval."*
+
+Isto važi i kad model sam bira alat. Opisi `get_forecast` i `get_trip_weather` su slični, pa model ima bliske verovatnoće za oba (npr. 0,55 prema 0,45), a sampling jednom izvuče jedan, drugi put drugi. Oba mogu dati tačnu prognozu, pa eval ne sme da traži baš jedan. A kad pogrešan izbor pokvari odgovor (qwen3 je preko `get_forecast` 18. decembar nazvao subotom), provera ishoda to uhvati jer proverava datume. Lek za samo kolebanje je jasniji opis alata (M3), da se verovatnoće razdvoje.
+
+**Pitanje:** *"Why does your agent sometimes call a different tool for the same question?"*
+
+**Kako reći:** *"Tool choice is sampled like any other token, so overlapping tool descriptions make the model flip between tools. Several tool paths can lead to a correct answer, so the eval checks the outcome; a wrong path still fails because it produces a wrong outcome. To stop the flipping, I make the descriptions say clearly when to use each tool."*
 
 ### Unit test vs eval
 Kod koji računa (datumi, budžet) je deterministički: unit test, milisekunde, bez LLM-a. Eval proverava ponašanje modela: sporo, više pokretanja, ponekad sudija. Za testiranje funkcija „danas" se prosleđuje kao parametar, da test ne zavisi od dana kad se pokreće.
@@ -107,7 +158,7 @@ Agent petlja poziva `callModel()` i ne zna koji model radi. Izbor je u jednom fa
 **Kako reći:** *"Model choice is one switch at the edge, not scattered through the code. And anything that costs money is opt-in per run, never a default."*
 
 ### Tokeni sa lokalnog modela nisu cena na API-ju
-Ollama za isti prompt prijavljuje nekoliko stotina ulaznih tokena, a Claude oko 3.600. Ollama verovatno broji samo deo prompta koji nije bio u njenom kešu. Takođe, svaki model ima svoj tokenizer, pa se ni broj tokena za isti tekst ne poklapa. Za procenu cene meri na modelu koji ćeš plaćati.
+Ollama za isti prompt prijavljuje manje ulaznih tokena nego Claude, a u drugom pozivu agenta skoro ništa. U testu (M1) prvi poziv je imao 1.661 ulaznih tokena, a drugi samo 35; Claude je za isto prijavio 3.515, pa 3.755. Razlog: model ostaje učitan, a Ollama čuva već obrađen početak prompta (KV cache). Drugi poziv počinje istim tekstom kao prvi, pa ona obradi i prijavi samo nove tokene na kraju (rezultat alata). Claude bez prompt cachinga obrađuje i naplaćuje ceo prompt svaki put. Sa prompt cachingom (M7) keširani deo se vraća posebno (`cache_read_input_tokens`) i plaća se oko 10% cene. Takođe, svaki model ima svoj tokenizer, pa se ni broj tokena za isti tekst ne poklapa. Za procenu cene meri na modelu koji ćeš plaćati.
 
 **Kako reći:** *"I estimate cost from the provider's own usage numbers on real traffic, not from token counts of a different model."*
 
@@ -122,6 +173,47 @@ Ne održavaju se dve verzije paralelno, jer se svaka izmena onda radi dvaput. Na
 **Kako reći:** *"I don't pick frameworks by opinion. I ran the same eval suite against both and wrote down the numbers in an ADR."*
 
 ---
+
+## Kako rade LLM-ovi
+
+### Sampling i temperatura
+Model za svaki sledeći token dobije listu verovatnoća i iz nje **izvlači** token, ne uzima uvek najverovatniji. Temperatura određuje koliko je izvlačenje nasumično: na 0 uvek pobedi najverovatniji token, a na višoj temperaturi manje verovatni tokeni češće dolaze na red. Model ne vidi reči nego tokene, kao vektore; kroz *attention* tokeni utiču jedan na drugi, pa ista reč dobija značenje iz konteksta.
+
+Eksperiment (M1, gemma4, isto pitanje „jedan grad za vikend u decembru“): na temperaturi 0 svih 5 odgovora je bilo **identično, slovo po slovo**. Na temperaturi 1 svih 5 je bilo različito, a jednom je predložen London umesto Beča.
+
+Temperatura 0 nije lek za greške: daje **istu** grešku svaki put i krije koliko je ponašanje nestabilno. Kod hosting API-ja ni 0 nije garantovano deterministična (batching, numerika na GPU-u). Na novijim Claude modelima (npr. Haiku 5.5) temperatura se uopšte ne može menjati; ponašanje se kontroliše promptom, alatima i kodom, a pouzdanost se meri evalima sa više pokretanja.
+
+**Kako reći:** *"The model predicts a probability distribution over the next token and samples from it; temperature controls how random that sampling is. Setting it to zero makes outputs repeatable, not correct, so I make the important parts deterministic in code and measure the rest with repeated evals."*
+
+### Zašto srpski troši više tokena
+Tokenizer ne prevodi; on seče tekst na delove iz fiksnog „rečnika“ (stotine hiljada komada), naučenog uglavnom na engleskom tekstu. Česta engleska reč je jedan token, a srpska reč koje nema u rečniku se iseče na više delova. Slova sa kvačicama i ćirilica su u UTF-8 po dva bajta, i ređe se javljaju u podacima za učenje, pa se seku još sitnije.
+
+Eksperiment (M1, gemma4, ista rečenica o putu u Rim):
+
+| | znakova | reči | tokena | tokena po reči | u odnosu na engleski |
+|---|---|---|---|---|---|
+| engleski | 165 | 31 | 35 | 1,13 | 1,00× |
+| srpski, latinica | 144 | 27 | 47 | 1,74 | 1,34× |
+| srpski, ćirilica | 144 | 27 | 56 | 2,07 | 1,60× |
+
+Srpski tekst je **kraći** u znakovima i rečima, a ima **više** tokena. Ćirilica je skuplja od latinice za isti tekst. Odnos zavisi od tokenizera: gemma ima veliki višejezični rečnik, drugi modeli mogu dati drugačije brojke, pa se meri na modelu koji se koristi.
+
+Posledice za klijenta sa korisnicima na srpskom: veća cena (ulaz i izlaz), kontekst se brže puni, sporiji odgovori (izlaz se generiše token po token), često i slabiji kvalitet na jezicima kojih je manje u podacima za učenje, i slabiji embeddings za pretragu (M5).
+
+**Kako reći:** *"Tokenizers are trained mostly on English, so other languages split into more tokens. I measured it on our model: the same sentence in Serbian took 1.3x the tokens in Latin script and 1.6x in Cyrillic. That affects cost, latency, how fast the context fills up and often quality, so for a non-English client I measure on their real texts before quoting a price."*
+
+### Context window, context rot i lost in the middle
+**Context window** je granica koliko tokena staje u **jedan poziv**: ulaz (system prompt, opisi alata, cela istorija, rezultati alata) plus izlaz. Model nema pamćenje između poziva; sve što „zna“ o razgovoru je ono što mu ponovo pošaljemo.
+
+**Context rot:** kvalitet opada kako kontekst raste, i pre nego što se napuni. Pažnja se deli na više tokena, a više je nebitnog teksta koji odvlači. Veći prozor ne znači da treba sve staviti u njega.
+
+**Lost in the middle:** model najbolje koristi početak i kraj konteksta, a najlakše propusti ono u sredini. Noviji modeli su bolji nego ranije, ali efekat nije nestao, naročito kod malih lokalnih modela.
+
+U našem agentu: pravila su u system promptu na početku, a novo pitanje je na kraju. U dugom razgovoru pravila odu daleko od kraja, a rezultati alata od pre deset poruka završe u sredini. Lekovi: kraći kontekst (sažimanje istorije, M2), skraćivanje velikih rezultata alata (M3), dohvatanje samo relevantnog umesto „sve u prompt“ (RAG, M5) i pod-agenti sa čistim kontekstom (eksperti u `team.ts` dobijaju samo svoj zadatak).
+
+**Pitanje:** *"The conversation gets long and the model starts ignoring its rules. What do you do?"*
+
+**Kako reći:** *"A bigger context window doesn't mean you should fill it: quality drops as context grows, and the middle gets the least attention. I keep the context small and relevant: summarize old turns, trim large tool results, retrieve only what's needed, and give sub-agents a clean context for their task."*
 
 ## JavaScript sitnice koje se pitaju
 
