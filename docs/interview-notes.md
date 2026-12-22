@@ -114,6 +114,15 @@ Isto važi i kad model sam bira alat. Opisi `get_forecast` i `get_trip_weather` 
 ### Unit test vs eval
 Kod koji računa (datumi, budžet) je deterministički: unit test, milisekunde, bez LLM-a. Eval proverava ponašanje modela: sporo, više pokretanja, ponekad sudija. Za testiranje funkcija „danas" se prosleđuje kao parametar, da test ne zavisi od dana kad se pokreće.
 
+**Kako biram (napamet):** jedno pitanje odlučuje: *da li isti ulaz uvek daje isti izlaz?* Funkcija za dane puta, ista dva datuma, 100 poziva: 1 rezultat. Agent, isto pitanje o Parizu, 100 poziva: različiti odgovori, jer model bira tokene po verovatnoći (sampling). Ni temperatura 0 ne garantuje isti odgovor.
+
+**Kako reći:**
+> *The question: does the same input always give the same output?*
+> *Yes → unit test: run it once and compare to one exact expected value.*
+> *No → eval: run it many times and measure a pass rate, because the model samples its output.*
+
+**Moja zamka:** opisujem šta svaki radi („unit test proverava kod, eval model“) umesto da kažem po čemu biram. Prvo pitanje, pa tek onda opis.
+
 **Pitanje:** *"How do you test an agent?"* U slojevima: unit testovi za alate, evals za ponašanje agenta, pa ručna provera u aplikaciji.
 
 ---
@@ -217,9 +226,20 @@ Svaki odgovor modela ima `stop_reason`: zašto je model prestao da piše. Agent 
 
 Zašto greška, a ne presečen odgovor: presečen tekst izgleda kao ceo odgovor, a presečen poziv alata ima nevažeći ulaz (`{"city": "Ro`), pa bi alat radio sa pogrešnim podacima. Bolje glasno pući nego tiho pogrešiti. Umesto greške: povećati `max_tokens`, nastaviti odgovor (presečen tekst se vrati modelu da nastavi), tražiti kraći odgovor promptom, ili prikazati delimičan tekst uz upozorenje (samo za tekst, nikad za poziv alata).
 
+**Dve granice, dve popravke (napamet):**
+
+| šta je udarilo u granicu | granica        | ko je određuje | popravka                                                                                                        |
+| ------------------------ | -------------- | -------------- | --------------------------------------------------------------------------------------------------------------- |
+| jedan odgovor            | `max_tokens`   | mi, u zahtevu  | veći `max_tokens`, ili kraći odgovor (pravilo u system promptu, zadatak podeljen na korake)                     |
+| ceo razgovor             | context window | model, fiksno  | manje slati (sažmi stare poruke, skrati rezultate alata) ili model sa većim prozorom. Prozor se **ne povećava** |
+
+**Moja zamka (ponovljena 22. 12. 2026):** kad pitanje pomene „previše tokena“, automatski kažem „context window“. Prvo pitanje: *da li je pukao jedan odgovor ili ceo razgovor?*
+
 **Moj odgovor (21. 12. 2026):** `tool_use` tačno, `end_turn` skoro (mislio sam da dolazi tek posle alata), `stop_sequence` nisam znao. Za `max_tokens` sam mislio da je pun kontekst i predložio compact; to je zabuna iz tabele iznad.
 
 **Kako reći:** *"The agent loop is driven by stop_reason: tool_use means run the tools and loop again, end_turn means the answer is done. max_tokens is the output cap I set per response, not the context window, so I treat it as an error, because a truncated tool call has broken input. The fix is a higher cap or continuing the response, not a bigger context."*
+
+**Kako reći (kolega kaže „compact it“):** *"No. max_tokens caps the output of one response, so the conversation still fits in the context window; compacting won't help. I'd raise max_tokens, or ask for a shorter answer in the system prompt, or split the task into steps. We throw on max_tokens because a truncated tool call has incomplete JSON input. Compacting is the fix only when the whole conversation hits the context window, which is fixed by the model and can't be raised."*
 
 ### Streaming i time-to-first-token
 **Streaming:** server šalje svaki deo odgovora čim nastane, umesto da čeka ceo odgovor. Model ne radi brže i server ne radi ništa paralelno (alati se pokreću tek posle poziva modela); menja se samo kada korisnik vidi tekst.
@@ -250,6 +270,30 @@ U našem agentu: pravila su u system promptu na početku, a novo pitanje je na k
 **Pitanje:** *"The conversation gets long and the model starts ignoring its rules. What do you do?"*
 
 **Kako reći:** *"A bigger context window doesn't mean you should fill it: quality drops as context grows, and the middle gets the least attention. I keep the context small and relevant: summarize old turns, trim large tool results, retrieve only what's needed, and give sub-agents a clean context for their task."*
+
+### Extended thinking
+**Definicija (jedna rečenica):** *Extended thinking is when the model first generates reasoning tokens, its own step-by-step notes, and only then writes the answer.* Nije poseban mehanizam: model i dalje samo generiše sledeći token, ali svaki token odgovora vidi zapisane međukorake, kao računanje na papiru umesto napamet.
+
+Kod Claudea je danas uglavnom **adaptive** (model sam bira koliko da razmišlja), dubina se podešava preko `effort` (`low` … `max`). Tekst razmišljanja je podrazumevano sakriven (prazan blok, ili sažetak uz `display: "summarized"`), **ali se plaća**.
+
+| | sa thinkingom |
+|---|---|
+| kvalitet | bolji kad ima više koraka i odluka |
+| cena | raste: tokeni razmišljanja su izlazni, najskuplji (Haiku 5.5: izlaz $0.50 vs ulaz $0.10 po milionu) |
+| latencija | raste ukupno vreme i **TTFT vidljivog odgovora** |
+
+**TTFT zamka:** prvi token sa servera stiže rano (thinking), ali ako je sakriven, korisnik gleda prazan ekran. Meri se *time to first visible token*. UX popravka: status „Thinking…“ ili sažetak razmišljanja.
+
+**Kad da, kad ne (travel-ai):**
+- Da: *"Should I go to Rome or Paris for 5 days in May with a budget of 400 euros?"*: više alata za oba grada, poređenje sa uslovima, pa izbor.
+- Ne: *"Weather in Paris now?"*: jedan alat, nema odluke; thinking samo dodaje cenu i čekanje.
+- Nikad za računanje datuma: to radi kod (`startDay` u `get_trip_weather`), tačno i besplatno.
+
+**Kako proveravam:** isti eval dva puta, sa thinkingom i bez njega, pa poredim tri brojke: **pass rate** (kvalitet), **latenciju** i **usage** (tokeni, cena). Thinking ostaje samo ako rast pass rate-a opravdava cenu i čekanje.
+
+**Moje zamke (22. 12. 2026):** definicija kružna („prostor gde model radi extended thinking“); primer sa datumima (kosi se sa pravilom da kod računa); „proveriću evalsima“ bez brojki; previdim uslov „hidden“ u pitanju.
+
+**Kako reći:** *"Extended thinking means the model generates reasoning tokens before the answer. It helps on multi-step decisions, like comparing two cities against a budget, but those tokens are billed as output and delay the first visible token. So I'd enable it per route, not globally: on for planning questions, off for simple lookups, and I'd decide by running the same eval with and without it and comparing pass rate, latency and cost."*
 
 ## JavaScript sitnice koje se pitaju
 
