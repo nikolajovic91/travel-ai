@@ -176,6 +176,22 @@ Odgovor vraća `usage.input_tokens` i `usage.output_tokens`; cena po milionu tok
 
 **Pitanje:** *"How would you estimate what this costs in production?"* Izmeri tokene po razgovoru na evalima, pomnoži cenom, pa očekivanim brojem razgovora dnevno.
 
+### Koliko košta jedno pitanje: izmereno (M1, 22. 12. 2026)
+`npm run measure`, ista pitanja na gemma4 i Haiku 5.5, 10 pokretanja po tipu (izveštaji u `docs/measurements/`).
+
+| | gemma4 lokalno | Haiku 5.5 |
+|---|---|---|
+| vreme: vreme / budžet / kombinovano | 9 / 9 / 26 s | 2,3 / 2,4 / 4,4 s |
+| nepotrebna pitanja | 5 od 30 | 0 od 30 |
+| cena po pitanju | $0 po tokenu | ~$0.001 (~$1 na 1.000 pitanja) |
+
+- **Poziv modela ≠ poziv alata.** Model u jednom odgovoru traži više alata odjednom: kombinovano pitanje = 4 alata, ali samo 2 poziva modela. Broj alata ≈ (koliko stvari pitanje traži) × (koliko gradova).
+- **Ulaz je ~83% cene**, iako je izlaz 5× skuplji po tokenu: weather na Haiku 7.505 ulaz ($0.00075) prema 300 izlaz ($0.00015). Skoro ceo ulaz je stalni deo (system prompt i alati, ~3.700 tokena), poslat dvaput po pitanju. Prva ušteda: **prompt caching** (ponovljeni početak ~10% cene), pa kraći prompt i opisi alata. (M7)
+- **Merenje troška otkrilo je problem kvaliteta:** gemma4 pita za detalje koje već ima. Brojke se tumače tek posle čitanja odgovora.
+- Koji je model bolji zavisi od zadatka: na velikom evalu gemma4 97% prema Haiku 92%, ovde Haiku bolji.
+
+**Kako reći (*"The client says AI is too expensive."*):** *"First I measure instead of guessing: on our app, one question costs about a tenth of a cent on Claude Haiku, about a dollar per thousand questions. Then I look at where the cost is: about 83% is input, mostly the system prompt and tool definitions sent again on every model call. So the first fix is prompt caching on that fixed part, then a shorter prompt and fewer tools per call, and I check with the eval that quality didn't drop."*
+
 ### Kako uporediti framework i sopstveno rešenje
 Ne održavaju se dve verzije paralelno, jer se svaka izmena onda radi dvaput. Napravi se druga verzija **samo dela koji se poredi** (petlje), sa istim alatima i **istim evalima**. Uporede se pass rate, brzina i količina koda, rezultat ide u ADR, a eksperiment se zamrzne. (U planu: M10, LangGraph u Pythonu.)
 
@@ -294,6 +310,38 @@ Kod Claudea je danas uglavnom **adaptive** (model sam bira koliko da razmišlja)
 **Moje zamke (22. 12. 2026):** definicija kružna („prostor gde model radi extended thinking“); primer sa datumima (kosi se sa pravilom da kod računa); „proveriću evalsima“ bez brojki; previdim uslov „hidden“ u pitanju.
 
 **Kako reći:** *"Extended thinking means the model generates reasoning tokens before the answer. It helps on multi-step decisions, like comparing two cities against a budget, but those tokens are billed as output and delay the first visible token. So I'd enable it per route, not globally: on for planning questions, off for simple lookups, and I'd decide by running the same eval with and without it and comparing pass rate, latency and cost."*
+
+### Izbor modela: mali ili veliki
+Tri ose: **kvalitet, cena, brzina**. Veći model je obično bolji, ali skuplji i sporiji (primer sa AWS-a: na istom zahtevu 2,4 puta sporiji i oko 10 puta skuplji). Pravilo: **kreni od najmanjeg modela koji prolazi eval**, ne obrnuto; veliki model je lako izabrati, a teško opravdati klijentu.
+
+- Mali: *"Weather in Paris now?"*: jedan alat, nema odluke.
+- Veliki (možda): *"Should I go to Rome or Paris for 5 days in May with 400 euros?"*: više alata i izbor između opcija.
+- **Routing** (M7): ne mora jedan model za sve; laka pitanja malom, teška velikom.
+
+**Kako proveravam:** isti eval na oba modela, pa poredim pass rate, latenciju i cenu.
+
+**Brojka iz projekta:** gemma4 lokalno 35/36 (97%), Claude Haiku 5.5 33/36 (92%) na istom evalu. Mali lokalni model je bio bolji, zato se meri, a ne pretpostavlja.
+
+**Moje zamke (22. 12. 2026):** „large model for complex computations“ (računa kod, ne model); „smaller when something specific“ bez primera; bez provere dok me nisi pitao.
+
+**Kako reći:** *"I start with the smallest model that passes my eval, because it's cheaper and faster. A simple lookup like 'Weather in Paris now?' needs one tool and no decision, so a small model is enough. A question like 'Should I go to Rome or Paris for 5 days in May with 400 euros?' needs several tools and a decision between options, so it may need a larger model. I don't have to pick one model for everything: I can route easy questions to the small model and hard ones to the large one. To check, I run the same eval on both models and compare pass rate, latency and cost. On our eval, local gemma4 scored 35 out of 36 and Claude Haiku 5.5 scored 33 out of 36, so the small local model was actually better there. That's why I measure instead of assuming."*
+
+### Izbor modela: lokalni ili API (i Bedrock između)
+Klijent kaže: *"We can't send customer data outside our company."*
+
+| opcija | podaci | kvalitet | brzina | cena |
+|---|---|---|---|---|
+| Anthropic API direktno | izlaze do Anthropica | najbolji | brz (njihovi GPU-ovi) | po tokenu |
+| **Claude preko Amazon Bedrocka** (Google: Vertex AI) | ostaju u **klijentovom** cloud nalogu i regionu | isti modeli | brz | po tokenu, preko AWS-a |
+| lokalni model (on-premise) | ne izlaze sa njihovih servera | slabiji | zavisi od hardvera (kod mene gemma4 na 4 GB VRAM, ~9 s po eval pokretanju) | nema cene po tokenu, ali GPU, struja i održavanje; isplati se tek kod velikog obima |
+
+**Bedrock:** AWS-ova usluga preko koje firma koristi Claude iz **svog** AWS naloga. Važe njihova AWS pravila, logovi i ugovor sa AWS-om, koji velike firme već imaju. Zato ga banke i bolnice traže. Vežba u M9.
+
+**Prvi korak kao FDE:** pitati šta tačno znači „outside our company“ (ne smeju van firme, van svog clouda, van zemlje?). Odgovor bira red u tabeli.
+
+**Moje zamke (22. 12. 2026):** nisam znao za Bedrock (pomislio sam na MCP, koji nema veze sa tim gde model radi); „cost is much smaller“ za lokalni bez fiksnih troškova; „don't lose data“ umesto „don't lose quality and speed“.
+
+**Kako reći:** *"Before going local, I'd ask what 'outside our company' means. If their data can stay in their own cloud account, I'd use Claude through Amazon Bedrock, so they keep the data private and don't lose model quality and speed. A local model is the last option, when no data can leave their own servers: it's weaker and slower, and there's no per-token price, but they pay for GPUs and the people who run them. Either way, I'd run our eval on the chosen model before promising anything."*
 
 ## JavaScript sitnice koje se pitaju
 

@@ -108,6 +108,28 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-17 | Haiku 5.5 and gemma4 | Scope rule in the prompt: travel only, food as part of a trip is in, recipes are out | sarma and Lisbon, 5 runs each: 5/5 on both models |
 | 2026-12-17 | qwen3:8b (Ollama) | Same prompt and cases as gemma4, to compare local models | 31/36 (86%), 32.5 s per run (gemma4: 35/36, about 9 s). "budget, Vienna" 1/3: multiplies the hotel price itself instead of calling the budget tool. "Saturday to Tuesday" 0/3: calls get_forecast for 5 days and labels Friday Dec 18 as Saturday. Stays on gemma4. |
 
+### Cost and speed per question
+
+```bash
+npm run measure                           # 6 questions x 5 runs on Ollama, averages per question type
+AGENT_PROVIDER=claude npm run measure     # same on Claude Haiku 5.5 (about $0.03 for the whole run)
+```
+
+[measure-usage.ts](server/agent/measure-usage.ts) runs two questions of each type (weather, budget, both together), skips one warm-up run, and prints model calls, tool calls, tokens, seconds and cost, plus the start of every answer so the numbers can be checked against what the model said. Each run saves a report to [docs/measurements/](docs/measurements/README.md).
+
+Averages per question, 22 December 2026:
+
+| Type | gemma4 (local) | Claude Haiku 5.5 |
+|---|---|---|
+| Weather | 9.0 s | 2.3 s, $0.0009 |
+| Budget | 9.3 s | 2.4 s, $0.0009 |
+| Weather and budget for two cities | 25.6 s | 4.4 s, $0.0012 |
+| Asked for details it already had | 5 of 30 runs | 0 of 30 runs |
+
+- On Claude, one question costs about a tenth of a cent, roughly $1 per 1,000 questions.
+- About 83% of that is input: the system prompt and tool definitions (about 3,700 tokens) are sent again on every model call. Prompt caching on that fixed part is the first saving to try.
+- The model asks for several tools in one response, so a question that needs four tools still takes only two model calls.
+
 ## Project layout
 
 ```
@@ -119,4 +141,5 @@ server/db/           SQLite schema and chat storage
 server/evals/        eval cases, runner, LLM judge
 docs/decisions/      architecture decision records (ADRs)
 docs/modules/        what each learning module changed and why
+docs/measurements/   cost and speed reports from npm run measure
 ```

@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "db:push": "drizzle-kit push",
     "eval": "tsx --env-file-if-exists=.env server/evals/run-evals.ts",
+    "measure": "tsx --env-file-if-exists=.env server/agent/measure-usage.ts",
     "test": "tsx --test \"server/**/*.test.ts\""
   },
   "dependencies": {
