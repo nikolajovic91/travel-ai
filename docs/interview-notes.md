@@ -102,9 +102,17 @@ Izmeri, promeni **jednu** stvar, izmeri ponovo. Bez merenja ne znaš da li si ne
 **Kako reći:** *"I treat agent bugs like regressions: first a failing eval case, then one change, then re-run. Otherwise you can't tell a fix from noise."*
 
 ### Zašto se isto pitanje pokreće više puta
-Model ne odgovara isto svaki put. Jedno prolazno pokretanje ništa ne dokazuje. 3/3, 2/5 i 0/3 su različite priče.
+**Mehanizam:** model **uzorkuje** izlaz (vidi „Sampling i temperatura“). Za svaki sledeći token izvlači jedan iz liste verovatnoća, pa isto pitanje jednom dobije dobar odgovor, a drugi put nepotrebno pitanje ili pogrešan alat.
 
-**Kako reći:** *"LLM output is non-deterministic, so a single pass means little. I run each case several times and look at the pass rate."*
+**Posledica za test:** jedno pokretanje je kao jedno bacanje novčića. Ako prođe, ne znaš da li je to pravilo ili sreća; ako padne, isto. Tek više pokretanja pokazuje **koliko često** prolazi. 3/3, 2/5 i 0/3 su različite priče.
+
+**Primer iz projekta:** „What's the weather in Paris on Saturday?“ na gemma4 (merenje 22. 12. 2026) prošlo je **3 od 5** puta, a u ostala 2 model je pitao koliko dana ostaješ iako je imao podatke. Jedno pokretanje bi reklo „radi“ ili „ne radi“, i oba zaključka bi bila pogrešna. Tačno je „radi u 60% slučajeva“.
+
+**Razlika od unit testa:** `estimate_budget` za iste cene uvek vrati isti zbir, pa je jedno pokretanje dovoljno.
+
+**Zamka (23. 12. 2026):** „we run it multiple times to check if the pass rate is good“ je kružno: ponavlja pitanje umesto da kaže mehanizam. Odgovor mora da sadrži *because the model samples its output*.
+
+**Kako reći:** *"Because the model samples its output, the same input can give a different answer. One run could pass or fail by luck, so we run each case several times and look at the pass rate. On our app, 'weather in Paris on Saturday' passed 3 of 5 runs on the local model. One run would have told us either 'works' or 'broken', and both would be wrong."*
 
 ### Nov baseline posle velike promene
 Posle prelaska aplikacije na engleski, sarma je sam od sebe prešao sa 2/5 na 3/3, a subota–utorak je pao sa 3/5 na 0/3. Bez novog merenja bismo „popravljali" nešto što više nije pokvareno.
