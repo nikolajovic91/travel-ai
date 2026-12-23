@@ -46,6 +46,19 @@ Isto važi i za *„Klijent kaže da je AI preskup. Kako bi to analizirao?“*
 
 **Moj odgovor (21. 12. 2026):** „izmerio bih na pravim porukama pa pomnožio brojem razgovora“, pa dopuna da ulazni tokeni rastu jer se šalje cela istorija. Srž dobra, rast dobar. Propušteno: fiksni deo (system prompt i alati, ~3.500 tokena po pozivu), da agent pravi više poziva i da svaki poziv ima i ulaz i izlaz, da se meri na produkcijskom modelu (drugi tokenizer), rep skupih razgovora i caching kao poluga.
 
+### "Walk me through how your agent works and what one question costs. How would you make it cheaper?" (M1 intervju provera, 23. 12. 2026)
+
+> *"Our agent is a travel assistant with its own loop. Each model call gets the system prompt, the conversation and the tool definitions. When the model needs data, it stops with `tool_use` and asks for a tool. Our code runs that tool and sends the result back, and the loop ends on `end_turn` or after a maximum number of steps. The model never does math: dates and budget totals are computed in code, because code is always right and the model isn't. We saw a small model call December 18th a Saturday.*
+>
+> *A weather question takes two model calls and costs about a tenth of a cent on Claude Haiku, about a dollar per thousand questions, in 2 to 4 seconds. About 83% of that is input, mostly the fixed prompt and tool definitions sent on every call, and because every call resends the whole conversation, cost grows roughly with the square of the steps. The first fix is prompt caching, up to about 75% cheaper since output isn't cached. I'd verify by running the same eval and measurement before and after, several times, because the model samples its output and one run can pass or fail by luck."*
+
+**Moj odgovor (u delovima, uz hintove):**
+- Tačno: `stop_reason` vodi petlju; kod računa datume i budžet jer je to „guaranteed“; 2 poziva modela za vreme; ~$1 na 1.000 pitanja; ulaz ~80%; istorija se šalje ponovo; caching; pass rate, kvalitet, latencija i cena.
+- **Zamka 1: „he calls a tool“ / „they check the stop reason“.** Model ne poziva ništa, nego **traži** alat (ime i argumenti). Alat izvršava **naš kod** i on proverava `stop_reason`. Ista zabuna kao „data comes from the model“ u tekstu za vlasnika: šta radi model, a šta kod.
+- **Zamka 2: „caching cuts cost by 90%“, pa „10x jeftinije“.** 10% se plaća samo za **keširani deo ulaza**. Račun na 100 centi: 83 ulaz → ~8, izlaz 17 ostaje, ukupno ~25, dakle **do ~75%**. Gornja granica, jer prvi poziv upisuje keš, keš ističe, a poruka korisnika i rezultati alata se ne kešuju.
+- **Zamka 3: „we run it multiple times to check if pass rate is good“** (kružno). Razlog: model uzorkuje izlaz, pa jedno pokretanje može proći ili pasti slučajno.
+- Fali bez podsećanja: šta model dobija (system prompt, razgovor, alati), `MAX_STEPS`, primer iz projekta (qwen3 i subota), kombinovano pitanje = 4 alata u 2 poziva, sporost lokalnog modela (9–25 s), „pre i posle“, reč „kvadratno“.
+
 ---
 
 ## Šta me ističe na intervjuu (opšti obrazac)
@@ -188,9 +201,18 @@ Odgovor vraća `usage.input_tokens` i `usage.output_tokens`; cena po milionu tok
 - **Poziv modela ≠ poziv alata.** Model u jednom odgovoru traži više alata odjednom: kombinovano pitanje = 4 alata, ali samo 2 poziva modela. Broj alata ≈ (koliko stvari pitanje traži) × (koliko gradova).
 - **Ulaz je ~83% cene**, iako je izlaz 5× skuplji po tokenu: weather na Haiku 7.505 ulaz ($0.00075) prema 300 izlaz ($0.00015). Skoro ceo ulaz je stalni deo (system prompt i alati, ~3.700 tokena), poslat dvaput po pitanju. Prva ušteda: **prompt caching** (ponovljeni početak ~10% cene), pa kraći prompt i opisi alata. (M7)
 - **Merenje troška otkrilo je problem kvaliteta:** gemma4 pita za detalje koje već ima. Brojke se tumače tek posle čitanja odgovora.
-- Koji je model bolji zavisi od zadatka: na velikom evalu gemma4 97% prema Haiku 92%, ovde Haiku bolji.
+- Koji je model bolji zavisi od zadatka i od toga **kada** je mereno: na evalu od 17. 12. gemma4 97% prema Haiku 92%, ali Haiku je tada pao na sarmi jer pravilo „samo putovanja“ još nije bilo u promptu (posle izmene oba prolaze). U merenju od 22. 12. Haiku je bolji.
 
 **Kako reći (*"The client says AI is too expensive."*):** *"First I measure instead of guessing: on our app, one question costs about a tenth of a cent on Claude Haiku, about a dollar per thousand questions. Then I look at where the cost is: about 83% is input, mostly the system prompt and tool definitions sent again on every model call. So the first fix is prompt caching on that fixed part, then a shorter prompt and fewer tools per call, and I check with the eval that quality didn't drop."*
+
+### Brojke za klijenta: jedna tvrdnja, jedna brojka (M1, 23. 12. 2026)
+U tekstu za vlasnika agencije (`docs/how-our-agent-works.md`) nisu stavljeni 97% i 92% iz evala pored „30 od 30“ i „5 od 30“ iz merenja. U prvom paru pobeđuje lokalni model, u drugom cloud, pa bi klijent zaključio da je **ceo sistem** nepredvidiv. Uz to su 97/92 zastareli i mere nešto drugo (tačnost odgovora, a ne nepotrebna pitanja).
+
+**Pravilo:** jedna tvrdnja, jedna brojka, najnovija, i znam tačno šta meri. Klijentu brojke u njegovim jedinicama: „oko 1 dolar na 1.000 pitanja“, „2–4 sekunde“, a ne tokeni.
+
+**Zamka (moj prvi nacrt):** „data comes from gemma4 and Haiku“. Pogrešno: podaci dolaze **spolja** (vreme iz servisa za prognozu, cene od korisnika), **računa naš kod** (`estimate_budget`), a model samo odlučuje koji alat da pozove i piše odgovor iz rezultata.
+
+**Kako reći:** *"The data comes from outside the model: weather from a weather service, prices from the user. Our code does the math. The model decides which tool to call and writes the answer from the results. When I report numbers to a client, I use one number per claim, the most recent one, and I know exactly what it measures. Two measurements that seem to disagree make the client trust neither."*
 
 ### Kako uporediti framework i sopstveno rešenje
 Ne održavaju se dve verzije paralelno, jer se svaka izmena onda radi dvaput. Napravi se druga verzija **samo dela koji se poredi** (petlje), sa istim alatima i **istim evalima**. Uporede se pass rate, brzina i količina koda, rezultat ide u ADR, a eksperiment se zamrzne. (U planu: M10, LangGraph u Pythonu.)

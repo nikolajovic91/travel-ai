@@ -142,4 +142,5 @@ server/evals/        eval cases, runner, LLM judge
 docs/decisions/      architecture decision records (ADRs)
 docs/modules/        what each learning module changed and why
 docs/measurements/   cost and speed reports from npm run measure
+docs/how-our-agent-works.md   half-page explanation for a non-technical client
 ```
