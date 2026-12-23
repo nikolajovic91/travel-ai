@@ -4,6 +4,23 @@ Objašnjenja iz rada na travel-ai i pitanja koja mogu da dođu na FDE intervjuu.
 
 ---
 
+## Pravila napamet
+
+### Model ili kod: ko šta radi
+> **Model samo odlučuje i piše. Sve ostalo radi kod: poziva alate, računa i proverava `stop_reason`. Podaci dolaze spolja.**
+
+Proveri svaku rečenicu koja počinje sa „the model…“: da li to stvarno radi model? Ova zabuna se 23. 12. 2026. javila tri puta: „data comes from the model“, „the model does the calculations“ i „the model calls the tool“.
+
+| Ko | Šta radi u travel-ai |
+|---|---|
+| **Model** | odluči koji alat mu treba i sa kojim argumentima (`tool_use`), pa napiše odgovor iz rezultata |
+| **Naš kod** | petlja u `agent.ts`: proverava `stop_reason`, izvršava alat preko MCP-a, vraća rezultat modelu, staje na `MAX_STEPS`; alati računaju datume i budžet |
+| **Spolja** | vreme iz servisa za prognozu (Open-Meteo), cene od korisnika |
+
+**Kako reći:** *"The model only decides and writes. It asks for a tool, and our code runs it, does the math and checks the stop reason. The data comes from outside: weather from a weather service, prices from the user."*
+
+---
+
 ## Uzorni odgovori
 
 ### "How does your agent work, and how do you know it works?" (M0)
