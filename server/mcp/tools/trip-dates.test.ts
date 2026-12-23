@@ -83,5 +83,5 @@ test("a named end day wins over a length", () => {
 });
 
 test("no end and no length: the model is told to ask the user", () => {
-  assert.throws(() => resolveTripDates({ startDay: "saturday" }, WEDNESDAY), /Ask the user/);
+  assert.throws(() => resolveTripDates({ startDay: "saturday" }, WEDNESDAY), /days: 1/);
 });

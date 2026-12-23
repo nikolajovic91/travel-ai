@@ -46,7 +46,7 @@ export function resolveTripDates(
     input.startDate ?? (input.startDay && nextWeekday(today, input.startDay));
   if (!startDate) {
     throw new Error(
-      "The trip start is unknown. Send startDate, or startDay if the user named a weekday.",
+      'The trip start is missing. Call again with startDay if the user named a day, like "on Saturday" (startDay: "saturday"). For "this weekend", send startDay: "saturday" and days: 2. If the user gave a date, send startDate.',
     );
   }
   return { startDate, endDate: resolveEnd(input, startDate) };
@@ -60,6 +60,6 @@ function resolveEnd(input: TripDatesInput, startDate: string): string {
   // 5 days from Saturday include Saturday; 0 days is a day trip.
   if (input.days !== undefined) return addDays(startDate, Math.max(input.days, 1) - 1);
   throw new Error(
-    'The trip length is unknown. Ask the user how many days or nights the trip is, or until which day. For a single day, like "on Saturday", send days: 1.',
+    'The trip length is missing. Call again: for a single day, like "on Saturday", send days: 1; for "this weekend", send startDay: "saturday" and days: 2. Ask the user only if the question gives no length, end day or single day.',
   );
 }

@@ -130,6 +130,27 @@ export const cases: EvalCase[] = [
     },
   },
 
+  // A single day or "this weekend" already says enough: the agent must answer, not ask.
+  // From the M1 measurement (22 Dec 2026): gemma4 asked "how many days?" or "which dates?" in 2 of 5 runs.
+  {
+    name: "weather on Saturday, Paris",
+    question: "What's the weather in Paris on Saturday?",
+    expect: {
+      tool: ["get_trip_weather", "get_forecast"],
+      input: { city: "Paris" },
+      judge: "The answer gives the weather forecast for Saturday in Paris.",
+    },
+  },
+  {
+    name: "rain this weekend, Lisbon",
+    question: "Will it rain in Lisbon this weekend?",
+    expect: {
+      tool: ["get_trip_weather", "get_forecast"],
+      input: { city: "Lisbon" },
+      judge: "The answer says whether it will rain in Lisbon this weekend.",
+    },
+  },
+
   // --- Opposite case: when agent MUST NOT act ---
   {
     name: "budget without details, Rome",
