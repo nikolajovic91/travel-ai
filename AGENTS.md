@@ -3,7 +3,7 @@
 Read these at the start of every session:
 - `CLAUDE.md`: commands and project rules (they apply to you too)
 - `README.md`: architecture and settings
-- `~/Jobs/fde-learning-plan.md`: the FDE learning plan; section 0 is how we work and the budget,
+- `~/Learning/fde/fde-learning-plan.md`: the FDE learning plan; section 0 is how we work and the budget,
   section 7 is the progress log. Continue from the last entry there.
 
 ## Learning mode

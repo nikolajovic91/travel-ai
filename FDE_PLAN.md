@@ -1,1 +1,1 @@
-/home/nikola/Jobs/fde-learning-plan.md
+/home/nikola/Learning/fde/fde-learning-plan.md
