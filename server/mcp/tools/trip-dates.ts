@@ -82,7 +82,7 @@ function resolveEnd(input: TripDatesInput, startDate: string): string {
     const isSunday = new Date(`${startDate}T00:00:00Z`).getUTCDay() === 0;
     return isSunday ? startDate : addDays(startDate, 1);
   }
-  throw new Error(
-    'The trip length is missing. Call again: for a single day, like "on Saturday", send days: 1; for "this weekend", send startDay: "weekend". Ask the user only if the question gives no length, end day or single day.',
-  );
+  // No end and no length: a single day, like "on Saturday". gemma4 often did not
+  // retry with days: 1 when told to, and asked the user instead (Paris 0/10 on 24 Dec 2026).
+  return startDate;
 }

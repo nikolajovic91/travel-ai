@@ -82,8 +82,11 @@ test("a named end day wins over a length", () => {
   );
 });
 
-test("no end and no length: the model is told to call again with days: 1", () => {
-  assert.throws(() => resolveTripDates({ startDay: "saturday" }, WEDNESDAY), /days: 1/);
+test("no end and no length means a single day", () => {
+  assert.deepEqual(resolveTripDates({ startDay: "saturday" }, WEDNESDAY), {
+    startDate: "2026-12-19",
+    endDate: "2026-12-19",
+  });
 });
 
 const SUNDAY = "2026-12-20";
