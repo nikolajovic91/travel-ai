@@ -20,6 +20,7 @@ interface ToolCall {
   name: string;
   input: Record<string, unknown>;
   output: string;
+  isError: boolean;
 }
 
 /** Result of running one question once. */
@@ -108,7 +109,12 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
   const realRunTool = agent.runTool;
   agent.runTool = async (name, input) => {
     const output = await realRunTool(name, input);
-    calls.push({ name, input: input as Record<string, unknown>, output: output.text });
+    calls.push({
+      name,
+      input: input as Record<string, unknown>,
+      output: output.text,
+      isError: output.isError,
+    });
     return output;
   };
 
@@ -129,6 +135,10 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
   }
 }
 
+function oneLine(text: string, max: number): string {
+  return text.trim().replace(/\s+/g, " ").slice(0, max);
+}
+
 function formatCalls(calls: ToolCall[]): string {
   return (
     calls.map((c) => `${c.name}(${JSON.stringify(c.input)})`).join(", ") ||
@@ -144,6 +154,11 @@ function addUsage(call: ModelUsage): void {
   usage.costUsd += call.costUsd;
 }
 const startedAt = Date.now();
+
+if (selected.length === 0) {
+  console.error(`No eval case name contains "${FILTER}".`);
+  process.exit(1);
+}
 
 const client = await connectTravelTools();
 try {
@@ -166,7 +181,13 @@ try {
     for (const result of results.filter((r) => r.failure)) {
       console.log(`   ✗ ${result.failure}`);
       console.log(`     tools: ${formatCalls(result.calls)}`);
-      console.log(`     answer: ${result.answer.trim().replace(/\s+/g, " ").slice(0, 200)}`);
+      // What each tool returned, so we can tell a failing tool from a model
+      // that got good data and still answered badly.
+      for (const call of result.calls) {
+        const label = call.isError ? "tool error" : "tool said";
+        console.log(`     ${label} (${call.name}): ${oneLine(call.output, 150)}`);
+      }
+      console.log(`     answer: ${oneLine(result.answer, 200)}`);
     }
 
     const passed = results.filter((r) => !r.failure).length;
