@@ -150,6 +150,17 @@ export const cases: EvalCase[] = [
       judge: "The answer says whether it will rain in Lisbon this weekend.",
     },
   },
+  // The cost of "a start with no end is one day": here the trip is probably longer.
+  // The agent should still answer with Saturday's weather, not refuse or only ask.
+  {
+    name: "flying on Saturday, Rome",
+    question: "I'm flying to Rome on Saturday, what will the weather be like?",
+    expect: {
+      tool: ["get_trip_weather", "get_forecast"],
+      input: { city: "Rome" },
+      judge: "The answer gives the weather for Saturday in Rome.",
+    },
+  },
 
   // --- Opposite case: when agent MUST NOT act ---
   {

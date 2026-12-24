@@ -111,6 +111,8 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-23 | gemma4 | Tool error messages say "call again with days: 1" instead of "ask the user" | Paris 10/10, Lisbon 6/10 |
 | 2026-12-24 | gemma4 | `startDay: "weekend"`: the tool works out Saturday and Sunday | Lisbon 10/10 three times. Paris swung 9/10 and 0/10 on the same code: the model did not retry after the error. Two evals at once on the local GPU gave misleading numbers, so evals run one at a time |
 | 2026-12-24 | gemma4 | A start with no end or length means a single day, worked out in code instead of an error | Paris 10/10; full run **42/42 (100%)** |
+| 2026-12-24 | gemma4 | New case "flying on Saturday, Rome" (a start with no length, the trip is probably longer) | 5/10: no tool call, asks "what date is this Saturday?" |
+| 2026-12-24 | gemma4 | Prompt rule names single days ("on Friday") instead of "weekdays", which usually means Monday to Friday | Rome 9/10; full run **44/45 (98%)** |
 
 ### Cost and speed per question
 
