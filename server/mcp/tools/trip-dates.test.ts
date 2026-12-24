@@ -82,6 +82,36 @@ test("a named end day wins over a length", () => {
   );
 });
 
-test("no end and no length: the model is told to ask the user", () => {
+test("no end and no length: the model is told to call again with days: 1", () => {
   assert.throws(() => resolveTripDates({ startDay: "saturday" }, WEDNESDAY), /days: 1/);
+});
+
+const SUNDAY = "2026-12-20";
+
+test("this weekend, asked on a wednesday, is the coming saturday and sunday", () => {
+  assert.deepEqual(resolveTripDates({ startDay: "weekend" }, WEDNESDAY), {
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+  });
+});
+
+test("this weekend, asked on a saturday, starts today", () => {
+  assert.deepEqual(resolveTripDates({ startDay: "weekend" }, SATURDAY), {
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+  });
+});
+
+test("this weekend, asked on a sunday, is just today", () => {
+  assert.deepEqual(resolveTripDates({ startDay: "weekend" }, SUNDAY), {
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+  });
+});
+
+test("a weekend with a length uses the length", () => {
+  assert.deepEqual(resolveTripDates({ startDay: "weekend", days: 3 }, WEDNESDAY), {
+    startDate: "2026-12-19",
+    endDate: "2026-12-21",
+  });
 });

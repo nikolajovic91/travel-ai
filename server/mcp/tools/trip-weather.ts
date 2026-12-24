@@ -6,6 +6,7 @@ import { getForecastForDates } from "./forecast.ts";
 import {
   addDays,
   resolveTripDates,
+  START_DAYS,
   WEEKDAYS,
   type TripDatesInput,
 } from "./trip-dates.ts";
@@ -77,10 +78,10 @@ export function registerTripWeatherTool(server: McpServer) {
             "Last day of trip, in format YYYY-MM-DD. If only month is known, send the last day of that month.",
           ),
         startDay: z
-          .enum(WEEKDAYS)
+          .enum(START_DAYS)
           .optional()
           .describe(
-            "Weekday the trip starts, when the user names a day instead of a date. Means the next such day; if today is that day, the one a week from today.",
+            'Day the trip starts, when the user names a day instead of a date. Means the next such day; if today is that day, the one a week from today. For "this weekend" send "weekend": the tool uses the coming Saturday and Sunday.',
           ),
         endDay: z
           .enum(WEEKDAYS)
