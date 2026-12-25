@@ -125,6 +125,9 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-25 | gemma4 | Control: the same case without summarizing (`SUMMARY_THRESHOLD_TOKENS=100000`) | 9/10, so the problem was how the summary is given, not the model |
 | 2026-12-25 | gemma4 | Summary worded as "facts the user already gave... use them directly" instead of "summarized" | 4/10: stopped asking, but 4 of 6 failures multiplied 4 × 120€ itself instead of calling the tool |
 | 2026-12-25 | gemma4 | "...do not ask for them again, and pass them to tools like any other user input" | **7/10** (control 9/10). Stopped here to avoid tuning the wording to one case |
+| 2026-12-25 | Claude Haiku 5.5 | End of M2: full eval, 16 cases x 3 | **48/48 (100%)**, 4.2 s per run, $0.041 |
+| 2026-12-25 | Claude Haiku 5.5 | "long conversation, Lisbon hotel cost" x 10 | **10/10** (gemma4 7/10): the summary costs accuracy only on the small model |
+| 2026-12-25 | Claude Haiku 5.5 | `npm run eval:itinerary`, 8 requests x 3 | 24/24 valid, 22 on the first try and 2 after the retry. 3.0 s per request (gemma4 45 s) |
 
 ### Itinerary eval
 
