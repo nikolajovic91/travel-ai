@@ -18,6 +18,15 @@ function Sidebar({ chats, onNewChat }: SidebarProps) {
         + New conversation
       </button>
 
+      <NavLink
+        to="/itinerary"
+        className={({ isActive }) =>
+          "sidebar__list-item sidebar__plan-link" + (isActive ? " sidebar__list-item--active" : "")
+        }
+      >
+        🗓️ Plan a trip
+      </NavLink>
+
       <div className="sidebar__section">
         <span className="sidebar__section-title">Trip ideas</span>
         <ul className="sidebar__list">

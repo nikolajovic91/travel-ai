@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import "./App.css";
 import Sidebar from "./components/Sidebar";
 import ChatPage from "./pages/ChatPage";
+import ItineraryPage from "./pages/ItineraryPage";
 import { useChats } from "./hooks/useChats";
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
       <Sidebar chats={chats} onNewChat={handleNewChat} />
       <Routes>
         <Route path="/" element={<Navigate to={`/chat/${chats[0].id}`} replace />} />
+        <Route path="/itinerary" element={<ItineraryPage />} />
         <Route
           path="/chat/:chatId"
           element={<ChatPage chats={chats} pendingChatIds={pendingChatIds} onSend={sendMessage} />}
