@@ -19,6 +19,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
   | `get_trip_weather` | Weather for a trip period; picks forecast or climate itself |
   | `estimate_budget` | Sums trip costs and compares them with a budget |
 
+- **Prompts in files** ([server/prompts/](server/prompts/)): one Markdown file per prompt (agent, team, experts, eval judge), with a version at the top and `{{calendar}}` filled in at run time. The eval prints which prompt versions it ran, plus a short hash that changes on any edit. Bump the version whenever the text changes. `npm run dev` does not reload on prompt edits: restart it.
 - **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
 - **Cost per conversation**: every model call's tokens and cost go into the `model_calls` table, one row per call, and the chat header shows the conversation's total. The agent loop reports usage as an event, so each call belongs to its own request even when several users chat at once. Each call is saved as soon as it is made, so a request that fails halfway still counts what it used; its messages are saved only after a full successful turn.
@@ -45,7 +46,7 @@ One request: the UI sends the conversation, the API loads the saved history and 
 **Deterministic work goes in code, not in the model.** Small models are unreliable at arithmetic and date math. So:
 - `estimate_budget` does the sums; the model only passes the prices.
 - `get_trip_weather` decides between a real forecast and monthly climate from the dates.
-- For "from Saturday to Tuesday" the model sends the weekday names (`startDay`, `endDay`), and for "for 5 days" or "4 nights" it sends the number (`days`, `nights`). [trip-dates.ts](server/mcp/tools/trip-dates.ts) works out the dates. Before this, the local model got the dates wrong in 3 out of 3 eval runs. If the user gives no end and no length, the tool tells the model to ask.
+- For "from Saturday to Tuesday" the model sends the weekday names (`startDay`, `endDay`), and for "for 5 days" or "4 nights" it sends the number (`days`, `nights`). [trip-dates.ts](server/mcp/tools/trip-dates.ts) works out the dates. Before this, the local model got the dates wrong in 3 out of 3 eval runs. "This weekend" is `startDay: "weekend"`, and a start with no end and no length is a single day ("on Saturday").
 
 **Tools are described for the model.** Tool descriptions say when to use the tool and what it cannot do, and error messages tell the model what to send instead.
 
@@ -86,7 +87,7 @@ AGENT_PROVIDER=claude npm run eval        # same evals with the agent on Claude 
 AGENT_PROVIDER=claude ANTHROPIC_MODEL=claude-sonnet-5-5 npm run eval
 ```
 
-The eval ends with the time per run and the agent's tokens and cost. The LLM judge always runs on Ollama and is not counted.
+The eval ends with the time per run, the agent's tokens and cost, and the prompt versions it used. For a failed run it also prints what each tool returned. Run one eval at a time: two evals share the local GPU and the numbers stop being comparable. The LLM judge always runs on Ollama and is not counted.
 
 Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can check which tool was called, its arguments, the dates a forecast covered, that no tool was called, and a criterion for the LLM judge ([judge.ts](server/evals/judge.ts)).
 
@@ -145,6 +146,7 @@ server/agent/        agent loop, model adapters (Ollama, fake), team modes
 server/mcp/          MCP tool server and tools
 server/db/           SQLite schema and chat storage
 server/evals/        eval cases, runner, LLM judge
+server/prompts/      system prompts as versioned Markdown files, and their loader
 docs/decisions/      architecture decision records (ADRs)
 docs/modules/        what each learning module changed and why
 docs/measurements/   cost and speed reports from npm run measure

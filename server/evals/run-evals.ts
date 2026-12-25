@@ -5,6 +5,7 @@ import { providerName, type ModelUsage } from "../agent/provider.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
 import { cases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
+import { loadedPrompts } from "../prompts/load-prompt.ts";
 
 /** How many times to run each question. Can be changed with EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
@@ -204,6 +205,7 @@ try {
   const total = summary.reduce((sum, s) => sum + s.passed, 0);
   const max = summary.length * RUNS;
   console.log(`\nTotal: ${total}/${max} (${Math.round((100 * total) / max)}%)`);
+  console.log(`Prompts: ${loadedPrompts().join(", ")}`);
   const seconds = (Date.now() - startedAt) / 1000;
   console.log(`Time: ${Math.round(seconds)} s, ${(seconds / max).toFixed(1)} s per run (judge included)`);
   console.log(

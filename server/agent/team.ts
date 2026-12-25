@@ -4,14 +4,13 @@ import { runAgent, type AgentEvent, type AgentSetup } from "./agent.ts";
 import { calendarText } from "./calendar.ts";
 import { runMcpTool, type ToolOutput } from "./mcp-tools.ts";
 import { toModelTools } from "./ollama-model.ts";
+import { loadPrompt } from "../prompts/load-prompt.ts";
 
 interface Expert {
   tool: Anthropic.Tool;
   system: string;
   mcpTools: string[];
 }
-
-const RULES = "Answer briefly, in English.";
 
 function questionTool(name: string, description: string): Anthropic.Tool {
   return {
@@ -37,11 +36,7 @@ const EXPERTS: Expert[] = [
       "ask_weather_expert",
       "Ask weather expert: current weather, forecast up to 16 days, or average climate for a month.",
     ),
-    system: `You are a weather expert. ${RULES}
-Always get data from tools, not memory.
-For weather during a trip call get_trip_weather with travel dates. For weather right now call get_weather.
-If only a month is known, send first and last day of that month. If that month this year has passed, use next year.
-If the tool returns average climate, tell the user it's an average, not a forecast.`,
+    system: loadPrompt("weather-expert"),
     mcpTools: ["get_weather", "get_trip_weather"],
   },
   {
@@ -49,31 +44,17 @@ If the tool returns average climate, tell the user it's an average, not a foreca
       "ask_budget_expert",
       "Ask budget expert: how much does a trip cost for the given number of people and nights.",
     ),
-    system: `You are a travel cost expert. ${RULES}
-Always calculate total cost with the tool.
-Count the number of travelers from the user's message. Examples: "the two of us" is 2 people, "my wife, me and our child" is 3 people, "me and two friends" is 3 people.
-If dates are known, send checkIn and checkOut and don't calculate nights yourself. If dates are unknown, send the number of nights the user mentioned.
-Pass prices the user gave exactly as they are. If they gave a total flight or accommodation price, use flightTotal or hotelTotal.
-For food and activities, and for other costs the user didn't specify, always send your estimate and say it's an estimate. Only send budget field if the user mentioned their budget.`,
+    system: loadPrompt("budget-expert"),
     mcpTools: ["estimate_budget"],
   },
 ];
 
 function coordinatorPrompt(): string {
-  return `You are a travel planning team coordinator. ${RULES}
-${calendarText()}
-You have no data yourself. Ask the weather expert for weather, the budget expert for costs.
-Experts don't see the conversation, so pass them everything the user said: dates, number of people and nights, and prices they already know.
-When you get their responses, combine them into one short answer for the user.`;
+  return loadPrompt("coordinator", { calendar: calendarText() });
 }
 
 function handoffPrompt(): string {
-  return `You are a travel planning team dispatcher. ${RULES}
-${calendarText()}
-Experts answer the user directly, you just pass their questions.
-Experts don't see the conversation, so pass them everything the user said: dates, number of people and nights, and prices they already know.
-In one single response, call all experts that are needed: weather expert for weather, budget expert for costs.
-If the question has nothing to do with weather or costs, answer yourself.`;
+  return loadPrompt("handoff", { calendar: calendarText() });
 }
 
 async function askExpert(
