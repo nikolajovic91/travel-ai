@@ -115,6 +115,7 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-24 | gemma4 | New case "flying on Saturday, Rome" (a start with no length, the trip is probably longer) | 5/10: no tool call, asks "what date is this Saturday?" |
 | 2026-12-24 | gemma4 | Prompt rule names single days ("on Friday") instead of "weekdays", which usually means Monday to Friday | Rome 9/10; full run **44/45 (98%)** |
 | 2026-12-25 | gemma4 | Agent prompt v2: same wording split into XML sections (`<role>`, `<scope>`, `<calendar>`, `<rules>`) | 44/45 (98%), the same as v1; Rome 2/3 in both. No gain on the small model; kept for readability |
+| 2026-12-25 | gemma4 | Tried v3: a weather rule "call the tool right away, don't ask how long they stay" | Rome 9/10, the same as before. Reverted to v2: a rule that does not help only makes the prompt longer |
 
 ### Cost and speed per question
 
