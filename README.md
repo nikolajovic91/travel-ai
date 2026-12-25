@@ -19,9 +19,10 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
   | `get_trip_weather` | Weather for a trip period; picks forecast or climate itself |
   | `estimate_budget` | Sums trip costs and compares them with a budget |
 
-- **Prompts in files** ([server/prompts/](server/prompts/)): one Markdown file per prompt (agent, team, experts, eval judge), with a version at the top and `{{calendar}}` filled in at run time. The eval prints which prompt versions it ran, plus a short hash that changes on any edit. Bump the version whenever the text changes. `npm run dev` does not reload on prompt edits: restart it.
+- **Prompts in files** ([server/prompts/](server/prompts/)): one Markdown file per prompt (agent, team, experts, eval judge, history summary), with a version at the top and `{{calendar}}` filled in at run time. The eval prints which prompt versions it ran, plus a short hash that changes on any edit. Bump the version whenever the text changes. `npm run dev` does not reload on prompt edits: restart it.
 - **Itinerary as JSON** (`POST /api/itinerary`, [server/itinerary/](server/itinerary/)): a day-by-day plan for a city and 1–5 days. Not the chat agent: one model call that must "call" a `save_itinerary` tool whose schema comes from the Zod schema (`z.toJSONSchema`), so the model's answer arrives as an object. The same Zod schema checks it, plus the number of days; on a problem the model gets the error and one retry, then the API returns 502. Totals are added up in code. Activities and prices are the model's estimates, not facts.
 - **Trip plan page** (`/itinerary`, "Plan a trip" in the sidebar): a form for city, days and interests, and the plan as one card per day with costs and totals. The UI imports the `Itinerary` type from the server's schema, so a renamed field breaks the build instead of the page. A request takes about 45 s on the local model, so the page counts the seconds and cancels the request (`AbortController`) when you leave it.
+- **Long conversations are summarized** ([server/agent/history.ts](server/agent/history.ts)): when the history sent to the model goes over about 1,500 tokens (estimated from its length, about 4 characters per token), its older part is summarized by the model and only the last messages are sent as they are. The cut is always before a user question, so a tool call is never separated from its result. The summary is stored with the chat (`summary`, `summarized_count`) and made again only when enough new messages pile up behind it; all messages stay in the database. The summary goes into the system prompt, worded as facts the user already gave. See [ADR-0002](docs/decisions/0002-history-summaries.md).
 - **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
 - **Cost per conversation**: every model call's tokens and cost go into the `model_calls` table, one row per call, and the chat header shows the conversation's total. The agent loop reports usage as an event, so each call belongs to its own request even when several users chat at once. Each call is saved as soon as it is made, so a request that fails halfway still counts what it used; its messages are saved only after a full successful turn.
@@ -77,6 +78,7 @@ Settings (`.env`):
 | `ANTHROPIC_API_KEY` | not set | Claude credentials (or sign in with `ant auth login`). Only makes Claude available; it does not turn it on |
 | `ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model when `AGENT_PROVIDER=claude` |
 | `AGENT_MODE` | single agent | `team` or `handoff` |
+| `SUMMARY_THRESHOLD_TOKENS` | `1500` | Estimated history size that triggers a summary; a large number turns summaries off |
 | `PORT` | `3001` | API port |
 
 ## Tests and evals
@@ -119,6 +121,10 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-25 | gemma4 | Agent prompt v2: same wording split into XML sections (`<role>`, `<scope>`, `<calendar>`, `<rules>`) | 44/45 (98%), the same as v1; Rome 2/3 in both. No gain on the small model; kept for readability |
 | 2026-12-25 | gemma4 | Tried v3: a weather rule "call the tool right away, don't ask how long they stay" | Rome 9/10, the same as before. Reverted to v2: a rule that does not help only makes the prompt longer |
 | 2026-12-25 | gemma4 | `POST /api/itinerary` (structured output through a tool), `npm run eval:itinerary`: 8 requests x 3 | **24/24 valid on the first try**, the retry was never needed. Slow: 45 s per request |
+| 2026-12-25 | gemma4 | History summaries; new case "long conversation, Lisbon hotel cost": the facts (3 people, 4 nights, 120€) are only in the summarized part | 1/10: the summary kept every fact, but the agent asked to confirm them |
+| 2026-12-25 | gemma4 | Control: the same case without summarizing (`SUMMARY_THRESHOLD_TOKENS=100000`) | 9/10, so the problem was how the summary is given, not the model |
+| 2026-12-25 | gemma4 | Summary worded as "facts the user already gave... use them directly" instead of "summarized" | 4/10: stopped asking, but 4 of 6 failures multiplied 4 × 120€ itself instead of calling the tool |
+| 2026-12-25 | gemma4 | "...do not ask for them again, and pass them to tools like any other user input" | **7/10** (control 9/10). Stopped here to avoid tuning the wording to one case |
 
 ### Itinerary eval
 
@@ -155,7 +161,7 @@ Averages per question, 22 December 2026:
 ```
 src/                 React UI: chat and trip plan page
 server/index.ts      Express API, streams events as NDJSON
-server/agent/        agent loop, model adapters (Ollama, fake), team modes
+server/agent/        agent loop, model adapters (Ollama, fake), team modes, history summaries
 server/mcp/          MCP tool server and tools
 server/db/           SQLite schema and chat storage
 server/evals/        eval cases, runner, LLM judge

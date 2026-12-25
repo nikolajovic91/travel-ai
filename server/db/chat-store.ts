@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { desc, eq, exists, sql } from "drizzle-orm";
+import type { StoredSummary } from "../agent/history.ts";
 import type { ModelUsage } from "../agent/provider.ts";
 import { db } from "./database.ts";
 import { chats, messages, modelCalls } from "./schema.ts";
@@ -52,6 +53,19 @@ export function appendMessages(
       newMessages.map((message) => ({ chatId, role: message.role, message })),
     )
     .run();
+}
+
+export function loadSummary(chatId: string): StoredSummary {
+  const row = db
+    .select({ summary: chats.summary, summarizedCount: chats.summarizedCount })
+    .from(chats)
+    .where(eq(chats.id, chatId))
+    .get();
+  return row ?? { summary: null, summarizedCount: 0 };
+}
+
+export function saveSummary(chatId: string, { summary, summarizedCount }: StoredSummary): void {
+  db.update(chats).set({ summary, summarizedCount }).where(eq(chats.id, chatId)).run();
 }
 
 export function appendModelCall(chatId: string, call: ModelUsage): void {

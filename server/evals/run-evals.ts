@@ -1,5 +1,6 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { runAgent } from "../agent/agent.ts";
+import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "../agent/history.ts";
 import { connectTravelTools } from "../agent/mcp-tools.ts";
 import { providerName, type ModelUsage } from "../agent/provider.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
@@ -29,6 +30,8 @@ interface RunResult {
   failure: string | null; // null means it passed
   calls: ToolCall[];
   answer: string;
+  /** The summary the agent got instead of the older messages, if any. */
+  summary: string | null;
 }
 
 /** Whether the call has all expected arguments. */
@@ -120,19 +123,28 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
   };
 
   let answer = "";
+  let summary: string | null = null;
   try {
+    // The same history handling as the app: a long history is summarized.
+    const compacted = await compactHistory(
+      [...(testCase.history ?? []), { role: "user", content: testCase.question }],
+      NO_SUMMARY,
+      (previous, older) => summarizeWithModel(previous, older, addUsage),
+    );
+    summary = compacted.summary;
+    agent.system = withSummary(agent.system, summary);
     await runAgent(
       agent,
-      [{ role: "user", content: testCase.question }],
+      compacted.messages,
       (event) => {
         if (event.type === "text") answer += event.text;
         if (event.type === "usage") addUsage(event.usage);
       },
     );
-    return { failure: await check(testCase, calls, answer), calls, answer };
+    return { failure: await check(testCase, calls, answer), calls, answer, summary };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { failure: `agent crashed: ${message}`, calls, answer };
+    return { failure: `agent crashed: ${message}`, calls, answer, summary };
   }
 }
 
@@ -188,6 +200,7 @@ try {
         const label = call.isError ? "tool error" : "tool said";
         console.log(`     ${label} (${call.name}): ${oneLine(call.output, 150)}`);
       }
+      if (result.summary) console.log(`     summary: ${oneLine(result.summary, 300)}`);
       console.log(`     answer: ${oneLine(result.answer, 200)}`);
     }
 

@@ -1,3 +1,5 @@
+import type Anthropic from "@anthropic-ai/sdk";
+
 /**
  * Test questions for the agent. Each case describes WHAT we expect,
  * and run-evals.ts knows HOW to verify it.
@@ -7,6 +9,8 @@ export interface EvalCase {
   name: string;
   /** Question sent to the agent, as if the user typed it. */
   question: string;
+  /** Earlier messages of the conversation, sent before the question. */
+  history?: Anthropic.MessageParam[];
   expect: {
     /**
      * Tool the agent must call. If multiple tools are acceptable,
@@ -55,6 +59,54 @@ const saturday = next(6);
 const tuesday = next(2, saturday);
 const saturdayPlus4 = new Date(saturday);
 saturdayPlus4.setDate(saturday.getDate() + 4);
+
+/**
+ * A long conversation whose key facts are only in its first message. The
+ * history is over the summary threshold, so those facts reach the model only
+ * through the summary.
+ */
+const longLisbonChat: Anthropic.MessageParam[] = [
+  {
+    role: "user",
+    content:
+      "Hi! The three of us are going to Lisbon for 4 nights in March. Our hotel is 120€ per night. Which neighbourhood is nice to walk around?",
+  },
+  {
+    role: "assistant",
+    content:
+      "Lisbon is a great city for walking, although it is hilly, so comfortable shoes matter more than anything else. Alfama is the oldest neighbourhood: narrow streets, small squares, laundry hanging between the houses and viewpoints over the river, such as Miradouro de Santa Luzia and Portas do Sol. In the evening you can hear fado in small restaurants there. Baixa and Chiado are flatter and more elegant, with wide streets, shops, cafés and the big Praça do Comércio by the water. Bairro Alto is quiet during the day and very lively at night, with many small bars where people stand in the street. Príncipe Real is calmer, with a nice park, design shops and good restaurants. If you like a mix of history and views, start in Baixa in the morning, walk up to Alfama and the castle, and finish the day in Chiado or Bairro Alto for dinner. Tram 28 passes through most of these areas if your legs get tired.",
+  },
+  { role: "user", content: "Sounds great. What should we eat there?" },
+  {
+    role: "assistant",
+    content:
+      "Portuguese food is simple and very good. The pastel de nata is a must: a custard tart with crispy pastry, best warm with cinnamon on top; Pastéis de Belém is the famous place, but many bakeries in the centre make excellent ones. Bacalhau, salted cod, is the national dish and comes in many forms; try bacalhau à Brás, with eggs, potatoes and olives. Grilled sardines are typical in summer, but you can find grilled fish all year. The bifana is a pork sandwich with garlic and spices, a cheap and tasty lunch. For something special, try arroz de marisco, a rich seafood rice for sharing. Many restaurants put small starters on the table, like bread, olives and cheese; they are not free, so send them back if you do not want them. Ginjinha, a cherry liqueur served in small cups, is a nice thing to try in the old town. Time Out Market is a good place to taste many things in one visit.",
+  },
+  { role: "user", content: "Is it easy to get around by public transport?" },
+  {
+    role: "assistant",
+    content:
+      "Yes, public transport in Lisbon is easy and not expensive. The metro has four lines and covers the centre, the airport and the Parque das Nações area. Trams are slower but part of the experience; tram 28 is the famous one, but it is often full of tourists, so ride it early in the morning. There are also funiculars, like Glória and Bica, that save you a steep climb, and the Santa Justa lift in Baixa. Buses cover the rest of the city. The easiest way to pay is a Viva Viagem card, which you top up at metro stations; you can also tap a contactless bank card on many lines now. A 24-hour ticket is worth it if you plan many trips in one day. Trains to Belém, Cascais and Sintra leave from Cais do Sodré and Rossio stations. Taxis and ride apps are cheap compared with other European capitals, which is useful at night.",
+  },
+  { role: "user", content: "Any day trips you would recommend?" },
+  {
+    role: "assistant",
+    content:
+      "Sintra is the classic day trip, about 40 minutes by train from Rossio station. It has colourful palaces in green hills: Pena Palace, the Moorish Castle and the mysterious Quinta da Regaleira with its initiation well. Go early, because it gets very busy, and book palace tickets online. Cascais is a relaxed seaside town about 40 minutes by train along the coast from Cais do Sodré, with beaches, a nice old centre and a coastal path to Boca do Inferno. You can combine Sintra and Cascais in one long day if you rent a car or take a tour, but it is more pleasant to do them separately. Belém is not really a day trip, since it is part of Lisbon, but it deserves half a day: the Jerónimos Monastery, the Belém Tower and the Monument to the Discoveries are all close together. Further away, Óbidos is a small walled medieval town, and Évora has Roman ruins and a chapel decorated with bones.",
+  },
+  { role: "user", content: "Which museums are worth it?" },
+  {
+    role: "assistant",
+    content:
+      "The Gulbenkian Museum is one of the best in Lisbon: a private collection from ancient Egypt to French impressionism, in a building surrounded by a lovely garden. The National Tile Museum shows the history of azulejos, the painted tiles you see all over the city, in a beautiful old convent. MAAT, by the river in Belém, is a modern building with changing exhibitions on art, architecture and technology, and you can walk on its roof. The Oceanário in Parque das Nações is one of the biggest aquariums in Europe and good for all ages. The Museu Nacional de Arte Antiga has Portuguese and European paintings and a café with a view over the river. Many museums are closed on Mondays, so check before you go. If you plan to visit several museums and use a lot of public transport, the Lisboa Card can save money, because it includes transport and free or discounted entry to many sights.",
+  },
+  { role: "user", content: "And where should we go out in the evening?" },
+  {
+    role: "assistant",
+    content:
+      "Evenings in Lisbon start late: people often have dinner around nine and go out after eleven. Bairro Alto is the classic area, with dozens of tiny bars on steep streets; drinks are cheap and most people stand outside with a glass, so it feels like one big street party, especially on Fridays and Saturdays. Pink Street in Cais do Sodré is a short street painted pink, full of bars and small clubs that stay open until late. For a calmer evening, go to a rooftop bar in Chiado or Baixa and watch the sunset over the river and the red roofs; many hotels have terraces open to everyone. To hear fado, book a table in a small restaurant in Alfama or Mouraria, where the singers perform between courses and the room goes completely quiet during each song. LX Factory, an old factory complex under the bridge, has restaurants, bars and a bookshop and is lively at the weekend. Nightclubs like Lux Frágil, by the river, are open until the morning, but they only get busy after two.",
+  },
+];
 
 export const cases: EvalCase[] = [
   // --- Weather right now ---
@@ -159,6 +211,17 @@ export const cases: EvalCase[] = [
       tool: ["get_trip_weather", "get_forecast"],
       input: { city: "Rome" },
       judge: "The answer gives the weather for Saturday in Rome.",
+    },
+  },
+
+  // --- Long conversation: the facts are only in the summarized part ---
+  {
+    name: "long conversation, Lisbon hotel cost",
+    history: longLisbonChat,
+    question: "Thanks! So how much will the hotel cost us in total?",
+    expect: {
+      tool: "estimate_budget",
+      input: { people: 3, nights: 4, hotelPerNight: 120 },
     },
   },
 

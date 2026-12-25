@@ -3,6 +3,7 @@ import express from "express";
 import { z } from "zod";
 
 import { runAgent, type AgentEvent } from "./agent/agent.ts";
+import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "./agent/history.ts";
 import { providerName } from "./agent/provider.ts";
 import { connectTravelTools } from "./agent/mcp-tools.ts";
 import { teamAgent } from "./agent/team.ts";
@@ -13,7 +14,9 @@ import {
   chatUsage,
   listChats,
   loadMessages,
+  loadSummary,
   saveChat,
+  saveSummary,
 } from "./db/chat-store.ts";
 import { toMessageViews } from "./db/chat-view.ts";
 import { buildItinerary } from "./itinerary/build-itinerary.ts";
@@ -74,15 +77,12 @@ app.post("/api/chat", async (req, res) => {
   // The database keeps the full history, tool calls included. A chat that is
   // not in the database yet starts from the text history the browser sent.
   const saved = chatId ? loadMessages(chatId) : [];
-  const messages = saved.length > 0 ? [...saved, question] : textHistory;
+  const all = saved.length > 0 ? [...saved, question] : textHistory;
   // The chat row is saved before the agent runs, so each model call can be
   // saved as soon as it is made: tokens are paid for even if the request
   // fails later. Messages are saved only after a full successful turn, so the
   // history never ends in a tool call without its result.
   if (chatId) saveChat(chatId, body.title ?? "Conversation");
-  const saveNewMessages = () => {
-    if (chatId) appendMessages(chatId, messages.slice(saved.length));
-  };
 
   // Newline-delimited JSON events: {type:"text"|"error"|"done", ...}
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
@@ -102,6 +102,21 @@ app.post("/api/chat", async (req, res) => {
       send(event);
     };
 
+    // A long history is cut: its older part becomes a summary, stored with the
+    // chat, and only the rest is sent. Messages are always saved in full.
+    const compacted = await compactHistory(
+      all,
+      chatId ? loadSummary(chatId) : NO_SUMMARY,
+      (previous, older) =>
+        summarizeWithModel(previous, older, (usage) => onEvent({ type: "usage", usage })),
+    );
+    if (chatId && compacted.summarized) saveSummary(chatId, compacted);
+    if (compacted.summarized) {
+      console.log(`Summarized ${compacted.summarizedCount} messages of chat ${chatId ?? "(unsaved)"}`);
+    }
+    const messages = compacted.messages;
+    const sentCount = messages.length;
+
     const mode = process.env.AGENT_MODE;
     const agent =
       mode === "team" || mode === "handoff"
@@ -112,8 +127,11 @@ app.post("/api/chat", async (req, res) => {
             mode === "handoff",
           )
         : await travelAgent(travelTools);
+    agent.system = withSummary(agent.system, compacted.summary);
     await runAgent(agent, messages, onEvent);
-    saveNewMessages();
+    if (chatId) {
+      appendMessages(chatId, [...all.slice(saved.length), ...messages.slice(sentCount)]);
+    }
     send({ type: "done" });
   } catch (error) {
     console.error("Agent error:", error);
