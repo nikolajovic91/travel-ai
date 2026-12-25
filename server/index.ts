@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import express from "express";
+import { z } from "zod";
 
 import { runAgent, type AgentEvent } from "./agent/agent.ts";
 import { providerName } from "./agent/provider.ts";
@@ -15,6 +16,8 @@ import {
   saveChat,
 } from "./db/chat-store.ts";
 import { toMessageViews } from "./db/chat-view.ts";
+import { buildItinerary } from "./itinerary/build-itinerary.ts";
+import { ItineraryRequest } from "./itinerary/schema.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -121,6 +124,25 @@ app.post("/api/chat", async (req, res) => {
     send({ type: "error", message });
   } finally {
     res.end();
+  }
+});
+
+// A day-by-day plan as JSON, for the UI to show as cards.
+app.post("/api/itinerary", async (req, res) => {
+  const request = ItineraryRequest.safeParse(req.body);
+  if (!request.success) {
+    res.status(400).json({ error: z.prettifyError(request.error) });
+    return;
+  }
+  try {
+    const { itinerary, attempts, usage } = await buildItinerary(request.data);
+    const costUsd = usage.reduce((sum, call) => sum + call.costUsd, 0);
+    console.log(`Itinerary for ${request.data.city}: ${attempts} attempt(s), $${costUsd.toFixed(5)}`);
+    res.json(itinerary);
+  } catch (error) {
+    console.error("Itinerary error:", error);
+    // The model is the upstream service that failed, so 502, not 500.
+    res.status(502).json({ error: "Could not make a valid itinerary. Please try again." });
   }
 });
 

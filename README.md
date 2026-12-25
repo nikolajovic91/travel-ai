@@ -20,6 +20,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
   | `estimate_budget` | Sums trip costs and compares them with a budget |
 
 - **Prompts in files** ([server/prompts/](server/prompts/)): one Markdown file per prompt (agent, team, experts, eval judge), with a version at the top and `{{calendar}}` filled in at run time. The eval prints which prompt versions it ran, plus a short hash that changes on any edit. Bump the version whenever the text changes. `npm run dev` does not reload on prompt edits: restart it.
+- **Itinerary as JSON** (`POST /api/itinerary`, [server/itinerary/](server/itinerary/)): a day-by-day plan for a city and 1–5 days. Not the chat agent: one model call that must "call" a `save_itinerary` tool whose schema comes from the Zod schema (`z.toJSONSchema`), so the model's answer arrives as an object. The same Zod schema checks it, plus the number of days; on a problem the model gets the error and one retry, then the API returns 502. Totals are added up in code. Activities and prices are the model's estimates, not facts.
 - **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
 - **Cost per conversation**: every model call's tokens and cost go into the `model_calls` table, one row per call, and the chat header shows the conversation's total. The agent loop reports usage as an event, so each call belongs to its own request even when several users chat at once. Each call is saved as soon as it is made, so a request that fails halfway still counts what it used; its messages are saved only after a full successful turn.
@@ -116,6 +117,15 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-24 | gemma4 | Prompt rule names single days ("on Friday") instead of "weekdays", which usually means Monday to Friday | Rome 9/10; full run **44/45 (98%)** |
 | 2026-12-25 | gemma4 | Agent prompt v2: same wording split into XML sections (`<role>`, `<scope>`, `<calendar>`, `<rules>`) | 44/45 (98%), the same as v1; Rome 2/3 in both. No gain on the small model; kept for readability |
 | 2026-12-25 | gemma4 | Tried v3: a weather rule "call the tool right away, don't ask how long they stay" | Rome 9/10, the same as before. Reverted to v2: a rule that does not help only makes the prompt longer |
+| 2026-12-25 | gemma4 | `POST /api/itinerary` (structured output through a tool), `npm run eval:itinerary`: 8 requests x 3 | **24/24 valid on the first try**, the retry was never needed. Slow: 45 s per request |
+
+### Itinerary eval
+
+```bash
+npm run eval:itinerary                    # 8 requests (1–5 days) x 3 runs, about 18 min on Ollama
+```
+
+[run-itinerary-evals.ts](server/evals/run-itinerary-evals.ts) counts plans that were valid on the first try, valid after the retry, or failed. It checks only the shape and the number of days, not whether the plan is good.
 
 ### Cost and speed per question
 
@@ -149,6 +159,7 @@ server/mcp/          MCP tool server and tools
 server/db/           SQLite schema and chat storage
 server/evals/        eval cases, runner, LLM judge
 server/prompts/      system prompts as versioned Markdown files, and their loader
+server/itinerary/    POST /api/itinerary: Zod schema, model call with one retry
 docs/decisions/      architecture decision records (ADRs)
 docs/modules/        what each learning module changed and why
 docs/measurements/   cost and speed reports from npm run measure

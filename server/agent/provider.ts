@@ -105,7 +105,7 @@ export async function callModel(
   if (PROVIDER === "claude") return claudeModel(system, messages, tools, onText);
 
   if (PROVIDER === "fake") {
-    const response = fakeModel(messages);
+    const response = fakeModel(messages, tools);
     for (const block of response.content) {
       if (block.type === "text") onText(block.text);
     }

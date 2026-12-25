@@ -5,8 +5,37 @@ export interface ModelResponse {
   content: Anthropic.ContentBlockParam[];
 }
 
-export function fakeModel(messages: Anthropic.MessageParam[]): ModelResponse {
+export function fakeModel(
+  messages: Anthropic.MessageParam[],
+  tools: Anthropic.Tool[] = [],
+): ModelResponse {
   const last = messages[messages.length - 1];
+
+  if (tools.some((tool) => tool.name === "save_itinerary")) {
+    return {
+      stop_reason: "tool_use",
+      content: [
+        {
+          type: "tool_use",
+          id: "call_itinerary",
+          name: "save_itinerary",
+          input: {
+            city: "Rome",
+            days: [
+              {
+                day: 1,
+                title: "Ancient Rome",
+                activities: [
+                  { time: "morning", name: "Colosseum", estimatedCostEur: 18 },
+                  { time: "evening", name: "Trastevere walk", estimatedCostEur: 0 },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    };
+  }
 
   if (last.role === "user" && typeof last.content === "string") {
     return {
