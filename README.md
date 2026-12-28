@@ -7,7 +7,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 ## What it does
 
 - **Chat UI** (React + Vite) that streams answers and shows each tool call as it runs, plus how long the answer took.
-- **Agent loop** ([server/agent/agent.ts](server/agent/agent.ts)): the model calls tools until it can answer, capped at 5 steps.
+- **Agent loop** ([server/agent/agent.ts](server/agent/agent.ts)): the model calls tools until it can answer, capped at 5 steps. Tools the model asks for in one response run in parallel.
 - **Model provider** ([server/agent/provider.ts](server/agent/provider.ts)): Ollama by default, the Claude API only when asked for (`AGENT_PROVIDER=claude`), or a scripted fake model. Every call logs its tokens and cost.
 - **MCP tool server** ([server/mcp/travel-server.ts](server/mcp/travel-server.ts)) with five tools, using the free [Open-Meteo](https://open-meteo.com/) API:
 
@@ -134,6 +134,7 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-27 | qwen3:8b | `get_forecast` description says when not to use it (named days, dates, trip length) and to use `get_trip_weather` instead | "Saturday to Tuesday" **0/3 → 3/3**: before, it called `get_forecast` for 5 days from today and included Friday |
 | 2026-12-27 | gemma4 | Same change, full eval | 44/48; failures only in cases that already varied (Lisbon weekend, Rome, long conversation), none involved `get_forecast`. 19.9 s per run instead of about 9 s, cause unknown |
 | 2026-12-27 | gemma4 | Timeout and retry for Open-Meteo; new outage cases run with `OPEN_METEO_DOWN=1` (Paris now, Rome Saturday to Tuesday) | **6/6**: the agent calls the tool, says the data is unavailable and invents no temperature (predicted 4/6) |
+| 2026-12-27 | gemma4 | Tools from one response run in parallel (`Promise.all`) | gemma4 asks for both cities in one response ("Vienna or Budapest in March?"). Two `get_climate` calls, median of 5: 171 ms one after the other, 87 ms in parallel. About 1% of a 9 s model step: it only matters for slow tools or many at once |
 
 ### Itinerary eval
 

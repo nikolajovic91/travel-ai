@@ -48,21 +48,7 @@ export async function runAgent(
     }
     if (response.stop_reason !== "tool_use") return;
 
-    const results: Anthropic.ToolResultBlockParam[] = [];
-    for (const block of response.content) {
-      if (block.type !== "tool_use") continue;
-
-      onEvent({ type: "tool_start", name: block.name, input: block.input });
-      const output = await agent.runTool(block.name, block.input);
-      onEvent({ type: "tool_end", name: block.name, isError: output.isError });
-
-      results.push({
-        type: "tool_result",
-        tool_use_id: block.id,
-        content: output.text,
-        is_error: output.isError,
-      });
-    }
+    const results = await runTools(agent, response.content, onEvent);
 
     messages.push({ role: "user", content: results });
     if (agent.stopAfterTools) {
@@ -75,4 +61,33 @@ export async function runAgent(
   }
 
   throw new Error(`Agent did not finish within ${MAX_STEPS} steps.`);
+}
+
+/**
+ * Runs every tool the model asked for in one response, in parallel. They
+ * can't depend on each other: the model asked for all of them before seeing
+ * any result. Promise.all keeps the order, so each result stays next to its
+ * tool_use id. runTool returns errors as output instead of throwing.
+ */
+export async function runTools(
+  agent: Pick<AgentSetup, "runTool">,
+  content: Anthropic.ContentBlockParam[],
+  onEvent: (event: AgentEvent) => void,
+): Promise<Anthropic.ToolResultBlockParam[]> {
+  const toolUses = content.filter(
+    (block): block is Anthropic.ToolUseBlockParam => block.type === "tool_use",
+  );
+  return Promise.all(
+    toolUses.map(async (block) => {
+      onEvent({ type: "tool_start", name: block.name, input: block.input });
+      const output = await agent.runTool(block.name, block.input);
+      onEvent({ type: "tool_end", name: block.name, isError: output.isError });
+      return {
+        type: "tool_result" as const,
+        tool_use_id: block.id,
+        content: output.text,
+        is_error: output.isError,
+      };
+    }),
+  );
 }

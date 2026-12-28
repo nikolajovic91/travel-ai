@@ -218,6 +218,17 @@ Opis kaže kada se alat koristi i šta ne može. Poruka o grešci kaže modelu �
 
 **Trade-off:** retry produžava čekanje korisnika (do ~17 s). Za chat bi u produkciji kraći ukupni rok ili *circuit breaker* (posle niza padova se ne zove servis neko vreme) bili bolji. To je za M7.
 
+### "Did you optimize latency in the agent? How?" (M3, 27. 12. 2026)
+**Definicija:** paralelni tool pozivi znače da se alati koje model traži u **istom odgovoru** izvrše istovremeno (`Promise.all`), a ne jedan za drugim.
+
+**Key facts:**
+- Smeju paralelno jer ne zavise jedan od drugog: model je tražio sve pre nego što je video ijedan rezultat.
+- `Promise.all` čuva redosled, pa svaki `tool_result` ostaje uz svoj `tool_use_id`. Alat koji pukne vraća grešku kao rezultat, pa ne ruši ostale.
+- Izmereno: dva `get_climate` poziva 171 ms → 87 ms. Ali jedan korak modela na gemma4 traje ~9 s, pa je ušteda ispod 1%.
+- Pre toga proveriti da li model uopšte traži više alata odjednom (gemma4 traži).
+
+**Kako reći:** *"I ran tool calls from the same model response in parallel, which is safe because the model asked for all of them before seeing any result. It halved the tool time, 171 to 87 milliseconds, but I measured that the model step is about 9 seconds, so for users it was around one percent. The lesson: measure where the time goes before optimizing. Here the real lever is the model: fewer steps, a faster model, or streaming so the user sees text sooner."*
+
 ### Kad se dva ulaza sukobe
 `endDay` pobeđuje `nights`, a `nights` pobeđuje `days`. Odluči ko pobeđuje, zapiši to u kodu i u testu, i odluči da li sukob treba prijaviti ili se tiho rešava.
 
