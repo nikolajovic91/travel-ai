@@ -24,6 +24,10 @@ try {
         console.log(
           `Tool finished: ${event.name}${event.isError ? " (error)" : ""}`,
         );
+      } else if (event.type === "confirm") {
+        console.log(
+          `\nWaiting for the user to confirm ${event.name}: ${JSON.stringify(event.preview)}`,
+        );
       }
     },
   );

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { fakeModel, type ModelResponse } from "./fake-model.ts";
 import { OLLAMA_MODEL, ollamaModel } from "./ollama-model.ts";
+import type { ModelUsage } from "../../shared/api.ts";
 
 const PROVIDERS = ["ollama", "claude", "fake"] as const;
 type Provider = (typeof PROVIDERS)[number];
@@ -30,12 +31,7 @@ if (PROVIDER === "claude" && !PRICES[CLAUDE_MODEL]) {
   );
 }
 
-export interface ModelUsage {
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-}
+export type { ModelUsage };
 
 export interface ModelCall {
   response: ModelResponse;

@@ -1,7 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runTools, type AgentEvent } from "./agent.ts";
+import type { BookingPreview } from "../../shared/api.ts";
+import { runTools, splitConfirmations, type AgentEvent, type ConfirmCheck } from "./agent.ts";
 
 function toolUse(id: string, city: string): Anthropic.ToolUseBlockParam {
   return { type: "tool_use", id, name: "get_weather", input: { city } };
@@ -50,4 +51,61 @@ test("a failing tool does not stop the others", async () => {
   };
   const results = await runTools(agent, [toolUse("a", "Vienna"), toolUse("b", "Budapest")], () => {});
   assert.deepEqual(results.map((r) => r.is_error), [true, false]);
+});
+
+function booking(id: string, city: string): Anthropic.ToolUseBlockParam {
+  return { type: "tool_use", id, name: "book", input: { city } };
+}
+
+const romePreview: BookingPreview = {
+  city: "Rome",
+  checkIn: "2027-03-10",
+  checkOut: "2027-03-13",
+  nights: 3,
+  guests: 2,
+  roomType: "double",
+};
+
+// Only Rome can be booked; anything else is invalid input.
+const confirmAgent = {
+  confirmTools: {
+    book: (input: unknown): ConfirmCheck =>
+      (input as { city: string }).city === "Rome"
+        ? { ok: true, preview: romePreview }
+        : { ok: false, error: "Unknown city." },
+  },
+};
+
+test("a tool that needs confirmation waits; the others still run", () => {
+  const split = splitConfirmations(
+    confirmAgent,
+    [toolUse("w", "Rome"), booking("b", "Rome")],
+    () => {},
+  );
+  assert.equal(split.pending?.id, "b");
+  assert.deepEqual(split.pending?.preview, romePreview);
+  assert.deepEqual(split.toRun.map((block) => block.id), ["w"]);
+  assert.equal(split.rejected.length, 0);
+});
+
+test("invalid input goes back to the model, the user is not asked", () => {
+  const events: AgentEvent[] = [];
+  const split = splitConfirmations(confirmAgent, [booking("b", "Atlantis")], (e) => events.push(e));
+  assert.equal(split.pending, undefined);
+  assert.equal(split.rejected[0].content, "Unknown city.");
+  assert.equal(split.rejected[0].is_error, true);
+  assert.deepEqual(events.map((e) => e.type), ["tool_start", "tool_end"]);
+});
+
+test("only one request waits at a time", () => {
+  const split = splitConfirmations(confirmAgent, [booking("b1", "Rome"), booking("b2", "Rome")], () => {});
+  assert.equal(split.pending?.id, "b1");
+  assert.equal(split.rejected[0].tool_use_id, "b2");
+  assert.match(String(split.rejected[0].content), /one request/);
+});
+
+test("without confirmTools every tool runs", () => {
+  const split = splitConfirmations({}, [booking("b", "Rome")], () => {});
+  assert.equal(split.pending, undefined);
+  assert.deepEqual(split.toRun.map((block) => block.id), ["b"]);
 });

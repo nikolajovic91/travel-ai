@@ -13,9 +13,10 @@ interface ChatPageProps {
   chats: Chat[];
   pendingChatIds: Set<string>;
   onSend: (chatId: string, text: string) => void;
+  onDecide: (chatId: string, messageId: string, approved: boolean) => void;
 }
 
-function ChatPage({ chats, pendingChatIds, onSend }: ChatPageProps) {
+function ChatPage({ chats, pendingChatIds, onSend, onDecide }: ChatPageProps) {
   const { chatId } = useParams();
   const chat = chats.find((c) => c.id === chatId);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -32,6 +33,10 @@ function ChatPage({ chats, pendingChatIds, onSend }: ChatPageProps) {
   }
 
   const lastMessage = chat.messages[chat.messages.length - 1];
+  // A booking request waits for the buttons, so the user cannot write past it.
+  const awaitingDecision = chat.messages.some(
+    (m) => m.confirmation?.status === "pending" || m.confirmation?.status === "sending",
+  );
 
   return (
     <main className="chat">
@@ -53,11 +58,16 @@ function ChatPage({ chats, pendingChatIds, onSend }: ChatPageProps) {
             key={message.id}
             {...message}
             typing={pending && message === lastMessage && !message.text}
+            onDecide={(approved) => onDecide(chat.id, message.id, approved)}
           />
         ))}
       </div>
 
-      <ChatInput onSend={(text) => onSend(chat.id, text)} disabled={pending} />
+      <ChatInput
+        onSend={(text) => onSend(chat.id, text)}
+        disabled={pending || awaitingDecision}
+        placeholder={awaitingDecision ? "Confirm or cancel the booking request first." : undefined}
+      />
     </main>
   );
 }

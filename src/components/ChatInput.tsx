@@ -4,9 +4,10 @@ import type { FormEvent, KeyboardEvent } from "react";
 interface ChatInputProps {
   onSend: (text: string) => void;
   disabled?: boolean;
+  placeholder?: string;
 }
 
-function ChatInput({ onSend, disabled = false }: ChatInputProps) {
+function ChatInput({ onSend, disabled = false, placeholder }: ChatInputProps) {
   const [value, setValue] = useState("");
   const canSend = !disabled && value.trim().length > 0;
 
@@ -34,7 +35,7 @@ function ChatInput({ onSend, disabled = false }: ChatInputProps) {
       <textarea
         className="chat-input__field"
         aria-label="Message to the assistant"
-        placeholder="Ask me anything about your next trip..."
+        placeholder={placeholder ?? "Ask me anything about your next trip..."}
         rows={1}
         value={value}
         onChange={(event) => setValue(event.target.value)}

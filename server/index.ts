@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import express from "express";
 import { z } from "zod";
 
+import type { ChatView, StreamEvent } from "../shared/api.ts";
+
 import { runAgent, type AgentEvent } from "./agent/agent.ts";
 import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "./agent/history.ts";
 import { providerName } from "./agent/provider.ts";
@@ -18,6 +20,7 @@ import {
   saveChat,
   saveSummary,
 } from "./db/chat-store.ts";
+import { loadPendingAction, resolvePendingAction, savePendingAction } from "./db/booking-store.ts";
 import { toMessageViews } from "./db/chat-view.ts";
 import { buildItinerary } from "./itinerary/build-itinerary.ts";
 import { ItineraryRequest } from "./itinerary/schema.ts";
@@ -49,10 +52,10 @@ function toApiMessages(
 
 app.get("/api/chats", (_req, res) => {
   res.json(
-    listChats().map((chat) => ({
+    listChats().map((chat): ChatView => ({
       id: chat.id,
       title: chat.title,
-      messages: toMessageViews(loadMessages(chat.id)),
+      messages: toMessageViews(loadMessages(chat.id), loadPendingAction(chat.id)),
       usage: chatUsage(chat.id),
     })),
   );
@@ -74,20 +77,76 @@ app.post("/api/chat", async (req, res) => {
     return;
   }
 
+  // A new message while a booking request waits for confirmation counts as
+  // "not confirmed". The UI blocks this, but the API can be called directly.
+  const waiting = chatId ? loadPendingAction(chatId) : undefined;
+  if (chatId && waiting) resolvePendingAction(chatId, waiting.toolUseId, "not_confirmed");
+
   // The database keeps the full history, tool calls included. A chat that is
   // not in the database yet starts from the text history the browser sent.
   const saved = chatId ? loadMessages(chatId) : [];
   const all = saved.length > 0 ? [...saved, question] : textHistory;
   // The chat row is saved before the agent runs, so each model call can be
   // saved as soon as it is made: tokens are paid for even if the request
-  // fails later. Messages are saved only after a full successful turn, so the
-  // history never ends in a tool call without its result.
+  // fails later. Messages are saved only after a full turn, so the history
+  // never ends in a tool call without its result, unless that call waits for
+  // the user's confirmation (pending_actions).
   if (chatId) saveChat(chatId, body.title ?? "Conversation");
 
-  // Newline-delimited JSON events: {type:"text"|"error"|"done", ...}
+  await streamTurn(res, chatId, all, saved.length, question);
+});
+
+// The user's answer to a tool call that waits for confirmation.
+const Confirmation = z.object({ toolUseId: z.string().min(1), approved: z.boolean() });
+
+app.post("/api/chats/:chatId/confirm", async (req, res) => {
+  const { chatId } = req.params;
+  const body = Confirmation.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: z.prettifyError(body.error) });
+    return;
+  }
+  const { toolUseId, approved } = body.data;
+  const resolved = resolvePendingAction(chatId, toolUseId, approved ? "confirmed" : "declined");
+  if (!resolved) {
+    // Already decided: a double click, another tab, or a new message came first.
+    res.status(409).json({ error: "This request was already handled." });
+    return;
+  }
+  if (resolved.bookingId) console.log(`Booking request #${resolved.bookingId} created in chat ${chatId}`);
+
+  // The history now ends with the tool result; the agent tells the user what happened.
+  const all = loadMessages(chatId);
+  const ok = await streamTurn(res, chatId, all, all.length);
+  // If the agent failed, close the turn anyway, so the next question does not
+  // follow the tool result directly. The decision itself is already saved.
+  if (!ok) {
+    const reply = resolved.bookingId
+      ? `Booking request #${resolved.bookingId} was created.`
+      : "Nothing was booked.";
+    appendMessages(chatId, [{ role: "assistant", content: reply }]);
+  }
+});
+
+/**
+ * Runs one agent turn and streams it as newline-delimited JSON events:
+ * {type:"text"|"tool_start"|"tool_end"|"usage"|"confirm"|"error"|"done", ...}
+ * Saves the new messages after the turn, and the pending action if a tool
+ * waits for the user's confirmation.
+ */
+async function streamTurn(
+  res: express.Response,
+  chatId: string | undefined,
+  all: Anthropic.MessageParam[],
+  savedCount: number,
+  question?: Anthropic.MessageParam,
+): Promise<boolean> {
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache");
-  const send = (event: Record<string, unknown>) =>
+  // Answer 200 right away: after a confirmation it tells the browser the
+  // decision is saved, before the model has written anything.
+  res.flushHeaders();
+  const send = (event: StreamEvent) =>
     res.write(JSON.stringify(event) + "\n");
 
   try {
@@ -117,9 +176,11 @@ app.post("/api/chat", async (req, res) => {
     const messages = compacted.messages;
     const sentCount = messages.length;
 
+    // The team gets the question as its task. A turn after a confirmation has
+    // no new question; only the single agent can ask for confirmation.
     const mode = process.env.AGENT_MODE;
     const agent =
-      mode === "team" || mode === "handoff"
+      question && (mode === "team" || mode === "handoff")
         ? await teamAgent(
             travelTools,
             onEvent,
@@ -128,11 +189,19 @@ app.post("/api/chat", async (req, res) => {
           )
         : await travelAgent(travelTools);
     agent.system = withSummary(agent.system, compacted.summary);
-    await runAgent(agent, messages, onEvent);
+    if (!chatId && agent.confirmTools) {
+      // Without a saved chat there is nowhere to keep a pending action.
+      const confirmNames = Object.keys(agent.confirmTools);
+      agent.tools = agent.tools.filter((tool) => !confirmNames.includes(tool.name));
+      delete agent.confirmTools;
+    }
+    const result = await runAgent(agent, messages, onEvent);
     if (chatId) {
-      appendMessages(chatId, [...all.slice(saved.length), ...messages.slice(sentCount)]);
+      appendMessages(chatId, [...all.slice(savedCount), ...messages.slice(sentCount)]);
+      if (result.status === "awaiting_confirmation") savePendingAction(chatId, result.pending);
     }
     send({ type: "done" });
+    return true;
   } catch (error) {
     console.error("Agent error:", error);
     const message =
@@ -140,10 +209,11 @@ app.post("/api/chat", async (req, res) => {
         ? "The server has no valid Claude credentials."
         : "Agent failed to complete the response.";
     send({ type: "error", message });
+    return false;
   } finally {
     res.end();
   }
-});
+}
 
 // A day-by-day plan as JSON, for the UI to show as cards.
 app.post("/api/itinerary", async (req, res) => {

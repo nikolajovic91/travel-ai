@@ -31,7 +31,7 @@ export function addDays(date: string, days: number): string {
 }
 
 // Strictly after, so "Saturday" asked on a Saturday means next week's.
-function nextWeekday(after: string, day: Weekday): string {
+export function nextWeekday(after: string, day: Weekday): string {
   const from = new Date(`${after}T00:00:00Z`).getUTCDay();
   const ahead = (WEEKDAYS.indexOf(day) - from + 7) % 7 || 7;
   return addDays(after, ahead);

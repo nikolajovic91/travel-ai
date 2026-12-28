@@ -19,6 +19,8 @@ Obrazac: **problem → šta sam uradio → jedna brojka.** Pamti smer i red veli
 9. **Koordinator broji pogrešno (M4).** Tim gubi jednu osobu → ispis međukoraka pokazao da greši koordinator; on sad prepisuje reči korisnika → *"from 7 in 10 to 10 in 10."*
 10. **Jedan agent ili tim (M4).** Multi-agent zvuči naprednije → isti eval na oba → *"the team was worse, almost twice as slow and used more than twice the tokens, so I kept the single agent."*
 
+11. **Potvrda pre akcije (M4).** Agent ne sme sam da rezerviše → petlja staje, korisnik potvrdi, baza garantuje jedno izvršenje; alat prima „saturday“ umesto tačnog datuma → *"the model asked for a date in half the runs; after moving the date to code it booked correctly every time."*
+
 **Cena celog projekta do sad:** *"about ten cents on the Claude API; everything else ran on a local model."*
 
 ---
@@ -580,6 +582,53 @@ Jedna izmena, pa ceo eval, više pokretanja po slučaju. Ako je deo prompta bajt
 - **Orchestrator-workers:** koordinator deli posao ekspertima i spaja njihove odgovore (naš `team`).
 - **Routing / handoff:** pitanje se prosledi pravom ekspertu, koji odgovara direktno (naš `handoff`).
 
+### Lestvica složenosti: kod → jedan poziv → workflow → agent (M4, 28. 12. 2026; Anthropic, *Building effective agents*)
+Počni od najnižeg nivoa koji radi; penji se samo kad merenje pokaže da treba.
+
+| Nivo | Šta je | Kada | Kod nas |
+|---|---|---|---|
+| **0. Običan kod** | Bez modela | Odgovor je tačno izračunljiv: računanje, datumi, pravila, validacija | `estimate_budget`, `trip-dates.ts`, „saturday“ → datum, tip sobe iz broja gostiju |
+| **1. Jedan poziv modela** | Augmented LLM: model + alati, pretraga, memorija | Jedan jezički zadatak: sažmi, klasifikuj, izvuci, prevedi | Sažetak dugog razgovora |
+| **2. Workflow** | Više poziva, **tok određuje kod** | Koraci se znaju unapred, treba predvidljivost | Itinerer (poziv → Zod → retry), `team` |
+| **3. Agent** | **Model sam bira korake** u petlji dok ne završi | Koraci se ne znaju unapred, treba fleksibilnost; vredi veće latencije i cene | Chat agent, uz `MAX_STEPS` i potvrdu rezervacije |
+
+**Pet workflow obrazaca (nivo 2):**
+
+| Obrazac | Šta je | Kada | Kod nas |
+|---|---|---|---|
+| **Prompt chaining** | Izlaz jednog poziva je ulaz sledećeg; između može provera u kodu | Fiksni koraci; brzina za tačnost | Itinerer: poziv, Zod provera, retry sa greškom |
+| **Routing** | Prvi korak klasifikuje ulaz i šalje ga na specijalizovan put | Različita pitanja traže različitu obradu | `handoff`; M4 zadatak 4 („vreme sada“ → jedan alat) |
+| **Parallelization** | Više poziva odjednom pa spajanje: *sectioning* (svako svoj deo) ili *voting* (isti zadatak više puta) | Nezavisni delovi ili više mišljenja | Paralelni alati (`Promise.all`); više pokretanja u evalu liči na voting |
+| **Orchestrator-workers** | Centralni model sam deli posao na podzadatke i spaja odgovore | Podzadaci se ne znaju unapred | `team`: koordinator i eksperti |
+| **Evaluator-optimizer** | Jedan generiše, drugi ocenjuje i vraća feedback, u petlji | Jasni kriterijumi, a feedback stvarno popravlja | Najbliže: LLM sudija u evalu (samo ocenjuje, ne vraća feedback) |
+
+**Kako reći:** *"Our app uses several of these: prompt chaining with a validation step for the itinerary, parallel tool calls, orchestrator-workers in the team mode, and a single agent with a human checkpoint for bookings. I picked each by what the task needed, and measured the team against the single agent."*
+
+### "When would you NOT use an agent?" (M4, 28. 12. 2026; Anthropic, *Building effective agents*)
+**Počni od najjednostavnijeg; složenost dodaj tek kad merenje pokaže da treba.**
+
+| Rešenje | Kada | Primer iz projekta |
+|---|---|---|
+| **Jedan poziv modela** (uz dobre podatke i primere) | Najčešće je dovoljno, pa prvo to | Itinerer: jedan poziv, JSON, Zod provera |
+| **Workflow** (koraci zadati u kodu) | Zadatak je dobro definisan, treba predvidljivost | „Vreme u gradu X sada“: uvek isti alat (M4 zadatak 4) |
+| **Agent** (model bira korake) | Koraci se ne znaju unapred, treba fleksibilnost | Chat: model bira vreme, budžet ili rezervaciju |
+
+**Kada NE agent:**
+- Ishod je isti svaki put: dovoljan je `if` ili fiksni koraci.
+- Latencija i cena su važniji od fleksibilnosti: agent radi više koraka, pa je sporiji i skuplji.
+- Greška je skupa, a ne može da se uhvati: workflow, ili agent sa potvrdom čoveka (naša rezervacija).
+
+Isti princip je ADR-0003 na nivou tima: složenije rešenje, izmereno sporije i lošije, pa ostaje jedan agent.
+
+**A kada ni workflow ni agent?**
+- **Jedan poziv modela:** zadatak je jedan korak (sažmi, klasifikuj, izvuci podatke, prevedi). Kod nas: itinerer, sažetak dugog razgovora.
+- **Bez modela, običan kod:** problem je deterministički, postoji tačan odgovor. Računanje, datumi i brojanje (`estimate_budget`, `trip-dates.ts`, „saturday“ → datum, tip sobe iz broja gostiju); pravila i provere (validacija, `if`, regex, SQL); i kad odgovor mora da bude tačan svaki put ili objašnjiv revizoru (novac, pravo, medicina).
+- Pravilo: **model razume jezik, kod računa.**
+
+**Lestvica u jednoj rečenici:** *"If code can compute the answer, I don't use a model at all. If it's one language task, one model call. A workflow when the steps are known, and an agent only when the model has to choose them, and only if the flexibility is worth the extra latency and cost."*
+
+**Kako reći:** *"Start with the simplest thing that works: a single model call, then a fixed workflow, and an agent only when the steps can't be known in advance. Agents trade latency and cost for flexibility, so I only pay that when I need the flexibility, and I measure it."*
+
 ### "Single agent or multi-agent? How did you decide?" (M4, 27. 12. 2026)
 **Key facts:**
 - Isti eval (17 slučajeva × 3), isti kod, gemma4: jedan agent **49/51**, tim **46/51**.
@@ -595,6 +644,37 @@ Jedna izmena, pa ceo eval, više pokretanja po slučaju. Ako je deo prompta bajt
 - Sumnja: primeri sa „3 people“ guraju model ka 3. Izmena primera (2, 3, 4, 6 ljudi, bez eval fraza) uklonila je leakage, a Prag i Atina su i dalje 3/3, znači nisu prolazili samo zbog došaptavanja.
 - Ali Madrid je i dalje padao, i ispis pitanja koordinatora je pokazao da greši **koordinator**, ne ekspert sa primerima. Jedan agent bez ijednog primera: 10/10.
 - **Pouka:** pre popravke nađi *gde* nastaje greška (ispiši međukorake), inače popravljaš pogrešno mesto. I 3 pokretanja lažu: Madrid 1/3 pa 7/10 na istom kodu.
+
+### Human-in-the-loop: definicije u jednoj rečenici (M4, 28. 12. 2026)
+- **Human-in-the-loop:** agent predlaže akciju sa posledicama, čovek je odobri, tek onda se izvrši.
+- **Enforced in code, not in the prompt:** petlja ne poziva alat dok ne stigne odobrenje; prompt može da se ignoriše, kod ne može.
+- **Idempotentnost:** ista operacija ponovljena više puta ima isti efekat kao jednom (dupli klik = jedna rezervacija).
+- **Transakcija:** više upisa koji uspeju svi ili nijedan (status, rezervacija i rezultat alata u istoriji).
+- **DTO / API contract:** oblik podataka koji ide preko mreže, definisan na jednom mestu (`shared/api.ts`) i uvezen sa obe strane.
+
+### "Your agent can take actions with consequences. How do you keep it from doing the wrong thing?" (M4, 28. 12. 2026)
+**Key facts:**
+- Alat (kod) `create_booking_request` je naš, ne MCP, jer upisuje u našu bazu. Model ga vidi kao svaki drugi alat.
+- **Pauza u petlji:** kad model traži taj alat, `runAgent` ga ne izvršava; pošalje `confirm` događaj i završi zahtev. Poziv čeka u tabeli `pending_actions`. HTTP veza se ne drži otvorenom dok korisnik razmišlja.
+- **Provera pre pitanja:** kod proveri ulaz (datum postoji, nije u prošlosti) i dopuni ga (datum odlaska, ukupna cena, tip sobe). Neispravan ulaz ide modelu kao greška, korisnik ga nikad ne vidi.
+- **Klik:** ruta prima samo id poziva i da/ne. U jednoj transakciji: status menja samo ako je još `pending`, upiše rezervaciju **iz sačuvanog pregleda, ne iz browsera**, doda rezultat alata u istoriju. Drugi klik → 409, bez druge rezervacije.
+- **Nova poruka umesto klika** = „not confirmed“ (API traži rezultat za svaki poziv alata). UI to sprečava, server svejedno obradi.
+- **Eval:** model mora da prepozna nameru (Rim) i ne sme da tvrdi „booked“; bez datuma mora da pita (Beč).
+- **Nalaz:** alat je tražio `YYYY-MM-DD`, model je u pola pokretanja pitao korisnika za datum → alat prima „saturday“, kod računa datum: **5/10 → 9/10**; tip sobe iz broja gostiju u kodu: **10/10**.
+
+**Kako reći:** *"I added a booking action with a human in the loop. The model proposes the booking, code validates it, the user approves it, and the database guarantees it runs once. The check is in the agent loop, not in the prompt: the loop never executes that tool until the confirm endpoint is called. That endpoint only takes the tool call id and yes or no; the booking data comes from what we stored and showed the user, so the client can't change it. One transaction flips the status only if it's still pending, so a double click gets a 409 instead of a second booking. And the eval caught a design mistake of mine: I asked the model for an exact date, and half the time it asked the user instead. Letting it pass the day name and resolving the date in code took it from 5 in 10 to 10 in 10."*
+
+**Zamke:**
+- „Rekao sam modelu u promptu da pita za potvrdu“ nije human-in-the-loop: model može da preskoči. Kontrola mora u kodu.
+- Ne čuvaj podatke za izvršenje u browseru: klijent šalje samo odluku.
+- Zaštita od duplog klika u UI-ju (disabled dugme) nije dovoljna: dva taba ili direktan API poziv. Garancija je u bazi (`WHERE status = 'pending'`).
+
+### "Why types shared between client and server?" (M4, 28. 12. 2026)
+- Pre: `BookingPreview` i događaji toka postojali su dva puta, na serveru i na frontendu; preimenovano polje bi puklo tek u browseru.
+- Posle: `shared/api.ts`, samo tipovi (bez serverskog koda u browseru). Proba: preimenovan `checkOut` → `tsc` prijavio greške i na serveru i u `BookingCard.tsx`.
+- Unutrašnji tipovi ostaju pored koda koji ih koristi; nema jednog fajla sa 50 nepovezanih interfejsa.
+- Umesto TS `enum`: union tip ili `as const` niz (`ROOM_TYPES`) iz kog nastaju i tip i Zod šema. Projekat ima `erasableSyntaxOnly`, pa `enum` ne bi ni prošao.
+- **Kako reći:** *"Types disappear at runtime, so I use them for the compiler and Zod for the boundary. The wire shapes live in one shared module both sides import, so contract drift breaks the build instead of the page."*
 
 ## JavaScript sitnice koje se pitaju
 

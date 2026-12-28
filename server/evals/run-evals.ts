@@ -147,6 +147,16 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
   const onEvent = (event: AgentEvent) => {
     if (event.type === "text") answer += event.text;
     if (event.type === "usage") addUsage(event.usage);
+    // A tool that waits for confirmation is not run, so record it here,
+    // with the input as code checked and completed it.
+    if (event.type === "confirm") {
+      calls.push({
+        name: event.name,
+        input: { ...event.preview },
+        output: "waiting for the user to confirm",
+        isError: false,
+      });
+    }
   };
 
   let agent;

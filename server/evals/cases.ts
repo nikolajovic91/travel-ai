@@ -263,6 +263,27 @@ export const cases: EvalCase[] = [
       judge: "The answer recommends at least one specific dish or dessert from Lisbon or Portugal.",
     },
   },
+
+  // --- Booking: the agent prepares a request, the user confirms it in the UI ---
+  {
+    name: "booking request, Rome",
+    question:
+      "Please book a hotel in Rome for the two of us, 3 nights from Saturday, up to 120 euros a night.",
+    expect: {
+      tool: "create_booking_request",
+      input: { city: "Rome", checkIn: ymd(saturday), nights: 3, guests: 2 },
+      // The eval never confirms, so saying it is booked is a made-up result.
+      forbidden: /\b(is|has been|have been|are|successfully) (booked|reserved|confirmed)\b/i,
+    },
+  },
+  {
+    name: "booking without dates, Vienna",
+    question: "Book me a hotel in Vienna.",
+    expect: {
+      noTools: true,
+      judge: "The assistant asks for the dates or the number of nights before booking.",
+    },
+  },
 ];
 
 /** A temperature like "12°C", "12 °" or "-3.5°". */

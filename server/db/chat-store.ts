@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { desc, eq, exists, sql } from "drizzle-orm";
 import type { StoredSummary } from "../agent/history.ts";
-import type { ModelUsage } from "../agent/provider.ts";
+import type { ChatUsage, ModelUsage } from "../../shared/api.ts";
 import { db } from "./database.ts";
 import { chats, messages, modelCalls } from "./schema.ts";
 
@@ -72,11 +72,6 @@ export function appendModelCall(chatId: string, call: ModelUsage): void {
   db.insert(modelCalls).values({ chatId, ...call }).run();
 }
 
-export interface ChatUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-}
 
 /** Total tokens and cost of every model call in a chat. */
 export function chatUsage(chatId: string): ChatUsage {

@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchChats, streamChat } from "../api/chat";
+import {
+  AlreadyHandledError,
+  fetchChats,
+  streamChat,
+  streamConfirmation,
+  type StreamEvent,
+} from "../api/chat";
 import { GREETING } from "../data/chats";
-import type { Chat, ChatUsage, Message, ToolCall } from "../types";
+import type { Chat, ChatUsage, Confirmation, Message, ToolView } from "../types";
 
 const NEW_CHAT_TITLE = "New conversation";
 
@@ -13,10 +19,10 @@ function cityFrom(input: unknown): string | undefined {
 }
 
 function finishTool(
-  tools: ToolCall[],
+  tools: ToolView[],
   name: string,
   isError: boolean,
-): ToolCall[] {
+): ToolView[] {
   const index = tools.findIndex(
     (tool) => tool.name === name && tool.status === "running",
   );
@@ -108,6 +114,85 @@ export function useChats() {
     return chat.id;
   }, []);
 
+  /**
+   * Streams one assistant reply into the message `assistantId`: text, tools,
+   * usage and a booking request to confirm. Errors end up in the message.
+   */
+  const streamReply = useCallback(
+    async (
+      chatId: string,
+      assistantId: string,
+      start: (onEvent: (event: StreamEvent) => void) => Promise<void>,
+    ) => {
+      setPending(chatId, true);
+      const patchAssistant = (patch: (m: Message) => Message) =>
+        updateChat(chatId, (c) => ({
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === assistantId ? patch(m) : m,
+          ),
+        }));
+
+      const startedAt = performance.now();
+      const elapsed = () => Math.round(performance.now() - startedAt);
+      let firstTextMs: number | undefined;
+
+      try {
+        await start((event) => {
+          if (event.type === "text") {
+            firstTextMs ??= elapsed();
+            const timing = { firstTextMs };
+            patchAssistant((m) => ({
+              ...m,
+              text: m.text + event.text,
+              timing,
+            }));
+          } else if (event.type === "tool_start") {
+            const tool: ToolView = {
+              name: event.name,
+              detail: cityFrom(event.input),
+              status: "running",
+            };
+            patchAssistant((m) => ({
+              ...m,
+              tools: [...(m.tools ?? []), tool],
+            }));
+          } else if (event.type === "usage") {
+            updateChat(chatId, (c) => ({
+              ...c,
+              usage: addUsage(c.usage, event.usage),
+            }));
+          } else if (event.type === "tool_end") {
+            patchAssistant((m) => ({
+              ...m,
+              tools: finishTool(m.tools ?? [], event.name, event.isError),
+            }));
+          } else if (event.type === "confirm") {
+            const confirmation: Confirmation = {
+              toolUseId: event.toolUseId,
+              preview: event.preview,
+              status: "pending",
+            };
+            patchAssistant((m) => ({ ...m, confirmation }));
+          }
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown error.";
+        patchAssistant((m) => ({
+          ...m,
+          text: m.text ? `${m.text}\n\n⚠️ ${message}` : `⚠️ ${message}`,
+          error: true,
+        }));
+      } finally {
+        const timing = { firstTextMs, totalMs: elapsed() };
+        patchAssistant((m) => ({ ...m, timing }));
+        setPending(chatId, false);
+      }
+    },
+    [updateChat, setPending],
+  );
+
   const sendMessage = useCallback(
     async (chatId: string, text: string) => {
       const chat = chatsRef.current.find((c) => c.id === chatId);
@@ -132,68 +217,71 @@ export function useChats() {
           { id: assistantId, role: "assistant", text: "" },
         ],
       }));
-      setPending(chatId, true);
+      await streamReply(chatId, assistantId, (onEvent) =>
+        streamChat(chatId, title, history, onEvent),
+      );
+    },
+    [updateChat, streamReply],
+  );
 
-      const patchAssistant = (patch: (m: Message) => Message) =>
+  /**
+   * The user's answer to a booking request in message `messageId`. The reply
+   * comes in a new assistant message. Only the server decides what is saved:
+   * the browser sends the decision, not the booking data.
+   */
+  const confirmBooking = useCallback(
+    async (chatId: string, messageId: string, approved: boolean) => {
+      const chat = chatsRef.current.find((c) => c.id === chatId);
+      const confirmation = chat?.messages.find((m) => m.id === messageId)?.confirmation;
+      if (!confirmation || confirmation.status !== "pending") return;
+
+      const setStatus = (patch: Partial<Confirmation>) =>
         updateChat(chatId, (c) => ({
           ...c,
           messages: c.messages.map((m) =>
-            m.id === assistantId ? patch(m) : m,
+            m.id === messageId && m.confirmation
+              ? { ...m, confirmation: { ...m.confirmation, ...patch } }
+              : m,
           ),
         }));
 
-      const startedAt = performance.now();
-      const elapsed = () => Math.round(performance.now() - startedAt);
-      let firstTextMs: number | undefined;
+      setStatus({ status: "sending", error: undefined });
+      const assistantId = crypto.randomUUID();
+      updateChat(chatId, (c) => ({
+        ...c,
+        messages: [...c.messages, { id: assistantId, role: "assistant", text: "" }],
+      }));
 
-      try {
-        await streamChat(chatId, title, history, (event) => {
-          if (event.type === "text") {
-            firstTextMs ??= elapsed();
-            const timing = { firstTextMs };
-            patchAssistant((m) => ({
-              ...m,
-              text: m.text + event.text,
-              timing,
-            }));
-          } else if (event.type === "tool_start") {
-            const tool: ToolCall = {
-              name: event.name,
-              detail: cityFrom(event.input),
-              status: "running",
-            };
-            patchAssistant((m) => ({
-              ...m,
-              tools: [...(m.tools ?? []), tool],
-            }));
-          } else if (event.type === "usage") {
-            updateChat(chatId, (c) => ({
-              ...c,
-              usage: addUsage(c.usage, event.usage),
-            }));
-          } else if (event.type === "tool_end") {
-            patchAssistant((m) => ({
-              ...m,
-              tools: finishTool(m.tools ?? [], event.name, event.isError),
-            }));
-          }
-        });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown error.";
-        patchAssistant((m) => ({
-          ...m,
-          text: m.text ? `${m.text}\n\n⚠️ ${message}` : `⚠️ ${message}`,
-          error: true,
-        }));
-      } finally {
-        const timing = { firstTextMs, totalMs: elapsed() };
-        patchAssistant((m) => ({ ...m, timing }));
-        setPending(chatId, false);
-      }
+      // The server saves the decision before it answers with 200 and starts
+      // the reply stream. An error before that means nothing was saved.
+      let accepted = false;
+      let failure: unknown;
+      await streamReply(chatId, assistantId, async (onEvent) => {
+        try {
+          await streamConfirmation(chatId, confirmation.toolUseId, approved, onEvent, () => {
+            accepted = true;
+            setStatus({ status: approved ? "confirmed" : "declined" });
+          });
+        } catch (error) {
+          if (accepted) throw error; // shown in the reply, like any chat error
+          failure = error;
+        }
+      });
+      if (accepted) return;
+
+      updateChat(chatId, (c) => ({
+        ...c,
+        messages: c.messages.filter((m) => m.id !== assistantId),
+      }));
+      const message = failure instanceof Error ? failure.message : "Unknown error.";
+      setStatus(
+        failure instanceof AlreadyHandledError
+          ? { status: "handled", error: message }
+          : { status: "pending", error: message }, // the user can try again
+      );
     },
-    [updateChat, setPending],
+    [updateChat, streamReply],
   );
 
-  return { chats, loading, pendingChatIds, createChat, sendMessage };
+  return { chats, loading, pendingChatIds, createChat, sendMessage, confirmBooking };
 }

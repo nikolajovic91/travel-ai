@@ -14,7 +14,7 @@ function print(event: AgentEvent): void {
     console.log(
       `\n[${model}] ${inputTokens} in, ${outputTokens} out, $${costUsd.toFixed(5)}`,
     );
-  } else {
+  } else if (event.type === "tool_end") {
     console.log(
       `Tool finished: ${event.name}${event.isError ? " (error)" : ""}`,
     );

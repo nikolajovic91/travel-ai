@@ -1,12 +1,21 @@
-export type MessageRole = "user" | "assistant";
+import type { ChatUsage, MessageView } from "../shared/api";
 
-export interface Message {
-  id: string;
-  role: MessageRole;
-  text: string;
+// Shapes the server sends live in shared/api.ts; only UI-side additions are here.
+export type {
+  BookingPreview,
+  ChatUsage,
+  Confirmation,
+  ConfirmationStatus,
+  ToolStatus,
+  ToolView,
+} from "../shared/api";
+
+export type MessageRole = MessageView["role"];
+
+/** A message as the server sends it, plus what only the browser knows. */
+export interface Message extends MessageView {
   /** Set on an assistant message whose request failed; excluded from the history sent to the API. */
   error?: boolean;
-  tools?: ToolCall[];
   timing?: MessageTiming;
 }
 
@@ -16,23 +25,9 @@ export interface MessageTiming {
   totalMs?: number;
 }
 
-/** Tokens and cost of every model call in a chat, summed. */
-export interface ChatUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-}
-
 export interface Chat {
   id: string;
   title: string;
   messages: Message[];
   usage?: ChatUsage;
-}
-export type ToolStatus = "running" | "done" | "error";
-
-export interface ToolCall {
-  name: string;
-  detail?: string;
-  status: ToolStatus;
 }

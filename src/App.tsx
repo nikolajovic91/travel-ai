@@ -6,7 +6,7 @@ import ItineraryPage from "./pages/ItineraryPage";
 import { useChats } from "./hooks/useChats";
 
 function App() {
-  const { chats, loading, pendingChatIds, createChat, sendMessage } = useChats();
+  const { chats, loading, pendingChatIds, createChat, sendMessage, confirmBooking } = useChats();
   const navigate = useNavigate();
 
   const handleNewChat = () => {
@@ -25,7 +25,14 @@ function App() {
         <Route path="/itinerary" element={<ItineraryPage />} />
         <Route
           path="/chat/:chatId"
-          element={<ChatPage chats={chats} pendingChatIds={pendingChatIds} onSend={sendMessage} />}
+          element={
+            <ChatPage
+              chats={chats}
+              pendingChatIds={pendingChatIds}
+              onSend={sendMessage}
+              onDecide={confirmBooking}
+            />
+          }
         />
       </Routes>
     </div>

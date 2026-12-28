@@ -1,18 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
-
-// What the chat UI shows. It mirrors src/types.ts on the frontend.
-export interface ToolView {
-  name: string;
-  detail?: string;
-  status: "done" | "error";
-}
-
-export interface MessageView {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  tools?: ToolView[];
-}
+import type { MessageView, ToolView } from "../../shared/api.ts";
+import type { StoredPendingAction } from "./booking-store.ts";
 
 function cityFrom(input: unknown): string | undefined {
   if (typeof input === "object" && input !== null && "city" in input) {
@@ -28,6 +16,7 @@ function cityFrom(input: unknown): string | undefined {
  */
 export function toMessageViews(
   messages: Anthropic.MessageParam[],
+  pending?: StoredPendingAction,
 ): MessageView[] {
   const views: MessageView[] = [];
   const toolsById = new Map<string, ToolView>();
@@ -62,6 +51,11 @@ export function toMessageViews(
       if (block.type === "text") {
         answer.text += (answer.text ? "\n\n" : "") + block.text;
       } else if (block.type === "tool_use") {
+        if (block.id === pending?.toolUseId) {
+          // Shown as a card with buttons, not as a finished tool.
+          answer.confirmation = { toolUseId: block.id, preview: pending.preview, status: "pending" };
+          continue;
+        }
         const tool: ToolView = {
           name: block.name,
           detail: cityFrom(block.input),

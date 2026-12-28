@@ -26,6 +26,12 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 - **Trip plan page** (`/itinerary`, "Plan a trip" in the sidebar): a form for city, days and interests, and the plan as one card per day with costs and totals. The UI imports the `Itinerary` type from the server's schema, so a renamed field breaks the build instead of the page. A request takes about 45 s on the local model, so the page counts the seconds and cancels the request (`AbortController`) when you leave it.
 - **Long conversations are summarized** ([server/agent/history.ts](server/agent/history.ts)): when the history sent to the model goes over about 1,500 tokens (estimated from its length, about 4 characters per token), its older part is summarized by the model and only the last messages are sent as they are. The cut is always before a user question, so a tool call is never separated from its result. The summary is stored with the chat (`summary`, `summarized_count`) and made again only when enough new messages pile up behind it; all messages stay in the database. The summary goes into the system prompt, worded as facts the user already gave. See [ADR-0002](docs/decisions/0002-history-summaries.md).
 - **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly. The single agent stays the default because it measured better: see [ADR-0003](docs/decisions/0003-single-agent-over-team.md).
+- **Booking requests with confirmation** ([server/booking/](server/booking/)): `create_booking_request` is our own tool, not an MCP tool, because it writes to our database. The model proposes, code checks, the user approves:
+  1. Code checks the model's input and fills in what the model should not work out: a day name like "saturday" becomes the coming date, check-out and the price limit for the whole stay are computed, and the room type follows from the number of guests unless the user asked for one. Invalid input goes back to the model as an error; the user never sees a request that could not be saved.
+  2. The agent loop does not run the tool. It sends a `confirm` event and ends the turn; the call waits in `pending_actions`, and the UI shows a card with Confirm and Cancel and locks the input.
+  3. `POST /api/chats/:id/confirm` takes only the tool call id and yes or no. In one transaction it marks the action resolved (only if it is still pending, so a double click books once and gets 409), saves the booking from what the user was shown, never from the request body, and adds the tool result to the history. Then the agent tells the user what happened.
+  4. A new message instead of a click counts as "not confirmed": the UI prevents it, the server handles it anyway.
+- **One contract for the wire** ([shared/api.ts](shared/api.ts)): the shapes the server sends and the browser reads (stream events, chats, booking preview) are defined once and imported by both sides, so a renamed field breaks the build on both.
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
 - **Cost per conversation**: every model call's tokens and cost go into the `model_calls` table, one row per call, and the chat header shows the conversation's total. The agent loop reports usage as an event, so each call belongs to its own request even when several users chat at once. Each call is saved as soon as it is made, so a request that fails halfway still counts what it used; its messages are saved only after a full successful turn.
 - **Evals**: 12 test questions, each run several times, checked by code and by an LLM judge.
@@ -51,6 +57,7 @@ One request: the UI sends the conversation, the API loads the saved history and 
 **Deterministic work goes in code, not in the model.** Small models are unreliable at arithmetic and date math. So:
 - `estimate_budget` does the sums; the model only passes the prices.
 - `get_trip_weather` decides between a real forecast and monthly climate from the dates.
+- A booking request takes the check-in as the user said it ("saturday") and the room type is picked from the number of guests. With a required `YYYY-MM-DD` date the local model asked the user for the date in half the runs.
 - For "from Saturday to Tuesday" the model sends the weekday names (`startDay`, `endDay`), and for "for 5 days" or "4 nights" it sends the number (`days`, `nights`). [trip-dates.ts](server/mcp/tools/trip-dates.ts) works out the dates. Before this, the local model got the dates wrong in 3 out of 3 eval runs. "This weekend" is `startDay: "weekend"`, and a start with no end and no length is a single day ("on Saturday").
 
 **Tools are described for the model.** Tool descriptions say when to use the tool and what it cannot do, and error messages tell the model what to send instead.
@@ -141,6 +148,11 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-27 | gemma4, single | Same Madrid case, 10 runs | **10/10**, with no few-shot examples at all |
 | 2026-12-27 | gemma4, team | Coordinator passes who is traveling in the user's words instead of counting | Madrid **10/10**. Full eval **46/51 (90%)**, 34.9 s per run; "local food, Lisbon" 0/3 (no expert covers it) |
 | 2026-12-27 | gemma4, single | Full eval on the same code | **49/51 (96%)**, 20.6 s per run, 2.4x fewer input tokens than the team; "long conversation" 1/3 (team 3/3). Single agent stays the default ([ADR-0003](docs/decisions/0003-single-agent-over-team.md)) |
+| 2026-12-28 | gemma4 | New `create_booking_request` tool with `checkIn` as `YYYY-MM-DD`; new case "booking request, Rome", 10 runs | **5/10**: every failure asked the user for the date of "Saturday" instead of calling the tool |
+| 2026-12-28 | gemma4 | `checkIn` takes the day name ("saturday"), code turns it into the date | **9/10** (predicted 9/10); the one failure asked for the room type |
+| 2026-12-28 | gemma4 | Room type picked in code from the number of guests unless the user asks for one | **10/10** |
+| 2026-12-28 | gemma4 | Full eval with the booking tool, 19 cases | **53/57 (93%)** (predicted 54/57), 22.4 s per run; both booking cases 3/3, "long conversation" 3/3; "flying on Saturday, Rome" 0/3 |
+| 2026-12-28 | gemma4 | "flying on Saturday, Rome", 10 runs, the code before the booking tool vs with it | **5/10 vs 4/10**: the booking tool is not the cause. The same code passed 9/10 on 24 Dec; this Saturday is 2 Jan, past the new year, and the model asks for "the full date" |
 
 ### Itinerary eval
 
@@ -179,7 +191,9 @@ src/                 React UI: chat and trip plan page
 server/index.ts      Express API, streams events as NDJSON
 server/agent/        agent loop, model adapters (Ollama, fake), team modes, history summaries
 server/mcp/          MCP tool server and tools
-server/db/           SQLite schema and chat storage
+server/db/           SQLite schema, chat storage, pending actions and booking requests
+server/booking/      create_booking_request: input schema, checks and dates in code
+shared/api.ts        types the server sends and the browser reads
 server/evals/        eval cases, runner, LLM judge
 server/prompts/      system prompts as versioned Markdown files, and their loader
 server/itinerary/    POST /api/itinerary: Zod schema, model call with one retry

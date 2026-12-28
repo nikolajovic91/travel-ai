@@ -1,7 +1,9 @@
 import type { Message, MessageTiming, ToolStatus } from "../types";
+import BookingCard from "./BookingCard";
 
 interface ChatMessageProps extends Message {
   typing?: boolean;
+  onDecide?: (approved: boolean) => void;
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -12,6 +14,7 @@ const TOOL_LABELS: Record<string, string> = {
   estimate_budget: "Budget",
   ask_weather_expert: "Weather expert",
   ask_budget_expert: "Budget expert",
+  create_booking_request: "Booking request",
 };
 
 const STATUS_ICONS: Record<ToolStatus, string> = {
@@ -42,6 +45,8 @@ function ChatMessage({
   typing,
   tools,
   timing,
+  confirmation,
+  onDecide,
 }: ChatMessageProps) {
   return (
     <div
@@ -73,6 +78,9 @@ function ChatMessage({
             text
           )}
         </div>
+        {confirmation && (
+          <BookingCard confirmation={confirmation} onDecide={(approved) => onDecide?.(approved)} />
+        )}
         {timing && <div className="message__timing">{timingText(timing)}</div>}
       </div>
     </div>
