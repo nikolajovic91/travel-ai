@@ -1,15 +1,27 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { runAgent } from "../agent/agent.ts";
 import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "../agent/history.ts";
-import { connectTravelTools } from "../agent/mcp-tools.ts";
+import { connectTravelTools, runMcpTool, type ToolOutput } from "../agent/mcp-tools.ts";
 import { providerName, type ModelUsage } from "../agent/provider.ts";
+import { teamAgent } from "../agent/team.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
+import type { AgentEvent } from "../agent/agent.ts";
 import { cases, outageCases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
 import { loadedPrompts } from "../prompts/load-prompt.ts";
 
 /** How many times to run each question. Can be changed with EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
+
+/**
+ * Which agent answers: "single" (default, the app's agent), "team"
+ * (coordinator and experts) or "handoff" (experts answer the user directly).
+ */
+const AGENT = process.env.EVAL_AGENT ?? "single";
+if (!["single", "team", "handoff"].includes(AGENT)) {
+  console.error(`EVAL_AGENT must be single, team or handoff, not "${AGENT}".`);
+  process.exit(1);
+}
 
 /** Only questions whose name contains this text, e.g. EVAL_FILTER=budget */
 const FILTER = process.env.EVAL_FILTER?.toLowerCase();
@@ -32,6 +44,8 @@ interface ToolCall {
 interface RunResult {
   failure: string | null; // null means it passed
   calls: ToolCall[];
+  /** Team only: what the coordinator asked each expert. */
+  handoffs: string[];
   answer: string;
   /** The summary the agent got instead of the older messages, if any. */
   summary: string | null;
@@ -111,24 +125,50 @@ async function check(
 
 /** Run one question through the agent once. */
 async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
-  const agent = await travelAgent(client);
-
-  // We "listen" to tools: remember each call and pass it to the real tool,
-  // so the agent works exactly as in the app.
+  // We "listen" to MCP tools: remember each call and pass it to the real
+  // tool, so the agent works exactly as in the app. In the team the experts
+  // call them, so the team gets this as its tool runner.
   const calls: ToolCall[] = [];
-  const realRunTool = agent.runTool;
-  agent.runTool = async (name, input) => {
-    const output = await realRunTool(name, input);
-    calls.push({
-      name,
-      input: input as Record<string, unknown>,
-      output: output.text,
-      isError: output.isError,
-    });
-    return output;
-  };
+  const handoffs: string[] = [];
+  const record =
+    (run: (name: string, input: unknown) => Promise<ToolOutput>) =>
+    async (name: string, input: unknown) => {
+      const output = await run(name, input);
+      calls.push({
+        name,
+        input: input as Record<string, unknown>,
+        output: output.text,
+        isError: output.isError,
+      });
+      return output;
+    };
 
   let answer = "";
+  const onEvent = (event: AgentEvent) => {
+    if (event.type === "text") answer += event.text;
+    if (event.type === "usage") addUsage(event.usage);
+  };
+
+  let agent;
+  if (AGENT === "single") {
+    agent = await travelAgent(client);
+    agent.runTool = record(agent.runTool);
+  } else {
+    agent = await teamAgent(
+      client,
+      onEvent,
+      testCase.question,
+      AGENT === "handoff",
+      record((name, input) => runMcpTool(client, name, input)),
+    );
+    // Also keep what the coordinator asked, to tell its mistakes from the expert's.
+    const askExpert = agent.runTool;
+    agent.runTool = (name, input) => {
+      handoffs.push(`${name}: ${(input as { question?: string }).question ?? JSON.stringify(input)}`);
+      return askExpert(name, input);
+    };
+  }
+
   let summary: string | null = null;
   try {
     // The same history handling as the app: a long history is summarized.
@@ -139,18 +179,11 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
     );
     summary = compacted.summary;
     agent.system = withSummary(agent.system, summary);
-    await runAgent(
-      agent,
-      compacted.messages,
-      (event) => {
-        if (event.type === "text") answer += event.text;
-        if (event.type === "usage") addUsage(event.usage);
-      },
-    );
-    return { failure: await check(testCase, calls, answer), calls, answer, summary };
+    await runAgent(agent, compacted.messages, onEvent);
+    return { failure: await check(testCase, calls, answer), calls, handoffs, answer, summary };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { failure: `agent crashed: ${message}`, calls, answer, summary };
+    return { failure: `agent crashed: ${message}`, calls, handoffs, answer, summary };
   }
 }
 
@@ -181,7 +214,7 @@ if (selected.length === 0) {
 
 const client = await connectTravelTools();
 try {
-  console.log(`Agent: ${providerName()}`);
+  console.log(`Agent: ${providerName()}, ${AGENT}`);
   if (OUTAGE) console.log("Open-Meteo simulated as down (OPEN_METEO_DOWN=1).");
   console.log(`Running ${selected.length} questions, each ${RUNS} times.\n`);
   const summary: { name: string; passed: number }[] = [];
@@ -200,6 +233,7 @@ try {
     // Show details only for failed runs.
     for (const result of results.filter((r) => r.failure)) {
       console.log(`   ✗ ${result.failure}`);
+      for (const handoff of result.handoffs) console.log(`     asked ${oneLine(handoff, 200)}`);
       console.log(`     tools: ${formatCalls(result.calls)}`);
       // What each tool returned, so we can tell a failing tool from a model
       // that got good data and still answered badly.

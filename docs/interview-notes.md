@@ -553,6 +553,30 @@ Jedna izmena, pa ceo eval, više pokretanja po slučaju. Ako je deo prompta bajt
 - „Najtačnije je najbolje“: tačno brojanje tokena je skuplje i postoji samo za Claude; procena je bila dovoljna i radi za oba modela.
 - Odgovor modela je delovao odsečeno „kao da je pun kontekst“, a zapravo je eval skraćivao ispis na 200 znakova. Prvo proveri alat za merenje.
 
+## Agenti (M4)
+
+### Definicije u jednoj rečenici
+- **Workflow:** tok je unapred zadat u kodu (korak 1, pa 2, pa 3); model popunjava korake.
+- **Agent:** model sam bira sledeći korak i alat, u petlji, dok ne završi.
+- **Orchestrator-workers:** koordinator deli posao ekspertima i spaja njihove odgovore (naš `team`).
+- **Routing / handoff:** pitanje se prosledi pravom ekspertu, koji odgovara direktno (naš `handoff`).
+
+### "Single agent or multi-agent? How did you decide?" (M4, 27. 12. 2026)
+**Key facts:**
+- Isti eval (17 slučajeva × 3), isti kod, gemma4: jedan agent **49/51**, tim **46/51**.
+- Tim je **1,7×** sporiji (34,9 s naspram 20,6 s po pokretanju) i troši **2,4×** više ulaznih tokena.
+- Tim zna samo ono što pokrivaju eksperti: „local food, Lisbon“ 0/3 (jedan agent 3/3).
+- Svako prepričavanje je mesto gde se podatak gubi: Madrid (5 ljudi) 7/10 dok je koordinator brojao, sve greške „3 people“ od koordinatora; 10/10 kad prepisuje korisnikove reči.
+- Gde tim pobeđuje: dug razgovor 3/3 naspram 1/3, jer ekspert za budžet ima samo `estimate_budget` pa ne može da preskoči alat. Uža uloga = predvidljivije ponašanje.
+- Odluka: jedan agent ostaje podrazumevan ([ADR-0003](decisions/0003-single-agent-over-team.md)).
+
+**Kako reći:** *"I didn't pick the multi-agent design because it sounds advanced; I measured both on the same eval. The single agent passed 49 of 51, the team 46, and the team was 1.7 times slower with 2.4 times more input tokens. Two lessons: every hand-off is a place where data gets lost, the coordinator miscounted travelers until I had it pass the user's own words; and a team only knows what its experts cover, so it couldn't answer a simple food question. The team did win on one case, because a narrow expert can't skip the tool. So I kept the single agent and took that idea back instead."*
+
+### Few-shot i eval leakage: šta se stvarno desilo (M4, 27. 12. 2026)
+- Sumnja: primeri sa „3 people“ guraju model ka 3. Izmena primera (2, 3, 4, 6 ljudi, bez eval fraza) uklonila je leakage, a Prag i Atina su i dalje 3/3, znači nisu prolazili samo zbog došaptavanja.
+- Ali Madrid je i dalje padao, i ispis pitanja koordinatora je pokazao da greši **koordinator**, ne ekspert sa primerima. Jedan agent bez ijednog primera: 10/10.
+- **Pouka:** pre popravke nađi *gde* nastaje greška (ispiši međukorake), inače popravljaš pogrešno mesto. I 3 pokretanja lažu: Madrid 1/3 pa 7/10 na istom kodu.
+
 ## JavaScript sitnice koje se pitaju
 
 ### AbortController

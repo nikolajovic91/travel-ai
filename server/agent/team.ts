@@ -22,7 +22,7 @@ function questionTool(name: string, description: string): Anthropic.Tool {
         question: {
           type: "string",
           description:
-            "Full question with all data the user provided: city, dates or month, number of people and nights, and prices they already know. The expert does not see the conversation.",
+            "Full question with all data the user provided: city, dates or month, number of nights, and prices they already know. Say who is traveling in the user's own words, like \"me and my brother's family\", and do not count the people yourself: the expert does. The expert does not see the conversation.",
         },
       },
       required: ["question"],
@@ -57,8 +57,11 @@ function handoffPrompt(): string {
   return loadPrompt("handoff", { calendar: calendarText() });
 }
 
+/** Runs one MCP tool. Evals pass their own to see the experts' tool calls. */
+type RunMcp = (name: string, input: unknown) => Promise<ToolOutput>;
+
 async function askExpert(
-  client: Client,
+  runMcp: RunMcp,
   allTools: Anthropic.Tool[],
   expert: Expert,
   userMessage: string,
@@ -71,7 +74,7 @@ async function askExpert(
     tools: allTools.filter((tool) => expert.mcpTools.includes(tool.name)),
     runTool: (name, input) =>
       expert.mcpTools.includes(name)
-        ? runMcpTool(client, name, input)
+        ? runMcp(name, input)
         : Promise.resolve({
             text: `Tool ${name} is not available.`,
             isError: true,
@@ -104,6 +107,7 @@ export async function teamAgent(
   onEvent: (event: AgentEvent) => void,
   userMessage: string,
   handoff = false,
+  runMcp: RunMcp = (name, input) => runMcpTool(client, name, input),
 ): Promise<AgentSetup> {
   const { tools } = await client.listTools();
   const allTools = toModelTools(tools);
@@ -129,7 +133,7 @@ export async function teamAgent(
       }
       const { question } = input as { question: string };
       return askExpert(
-        client,
+        runMcp,
         allTools,
         expert,
         userMessage,

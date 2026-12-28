@@ -25,7 +25,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 - **Itinerary as JSON** (`POST /api/itinerary`, [server/itinerary/](server/itinerary/)): a day-by-day plan for a city and 1–5 days. Not the chat agent: one model call that must "call" a `save_itinerary` tool whose schema comes from the Zod schema (`z.toJSONSchema`), so the model's answer arrives as an object. The same Zod schema checks it, plus the number of days; on a problem the model gets the error and one retry, then the API returns 502. Totals are added up in code. Activities and prices are the model's estimates, not facts.
 - **Trip plan page** (`/itinerary`, "Plan a trip" in the sidebar): a form for city, days and interests, and the plan as one card per day with costs and totals. The UI imports the `Itinerary` type from the server's schema, so a renamed field breaks the build instead of the page. A request takes about 45 s on the local model, so the page counts the seconds and cancels the request (`AbortController`) when you leave it.
 - **Long conversations are summarized** ([server/agent/history.ts](server/agent/history.ts)): when the history sent to the model goes over about 1,500 tokens (estimated from its length, about 4 characters per token), its older part is summarized by the model and only the last messages are sent as they are. The cut is always before a user question, so a tool call is never separated from its result. The summary is stored with the chat (`summary`, `summarized_count`) and made again only when enough new messages pile up behind it; all messages stay in the database. The summary goes into the system prompt, worded as facts the user already gave. See [ADR-0002](docs/decisions/0002-history-summaries.md).
-- **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly.
+- **Three agent modes** (`AGENT_MODE`): a single agent (default); `team`, where a coordinator asks a weather expert and a budget expert and merges their answers; and `handoff`, where the experts answer the user directly. The single agent stays the default because it measured better: see [ADR-0003](docs/decisions/0003-single-agent-over-team.md).
 - **Chat history** stored in SQLite (Drizzle), tool calls included.
 - **Cost per conversation**: every model call's tokens and cost go into the `model_calls` table, one row per call, and the chat header shows the conversation's total. The agent loop reports usage as an event, so each call belongs to its own request even when several users chat at once. Each call is saved as soon as it is made, so a request that fails halfway still counts what it used; its messages are saved only after a full successful turn.
 - **Evals**: 12 test questions, each run several times, checked by code and by an LLM judge.
@@ -90,6 +90,7 @@ npm test                                  # unit tests, milliseconds, no LLM
 npm run eval                              # all eval cases, 3 runs each
 EVAL_RUNS=5 EVAL_FILTER=budget npm run eval   # 5 runs, only cases whose name contains "budget"
 OPEN_METEO_DOWN=1 npm run eval            # weather API simulated as down: only the outage cases
+EVAL_AGENT=team npm run eval              # same cases on the team (or handoff); failures also show what the coordinator asked
 AGENT_PROVIDER=claude npm run eval        # same evals with the agent on Claude Haiku 5.5 (costs money)
 AGENT_PROVIDER=claude ANTHROPIC_MODEL=claude-sonnet-5-5 npm run eval
 ```
@@ -135,6 +136,11 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-27 | gemma4 | Same change, full eval | 44/48; failures only in cases that already varied (Lisbon weekend, Rome, long conversation), none involved `get_forecast`. 19.9 s per run instead of about 9 s, cause unknown |
 | 2026-12-27 | gemma4 | Timeout and retry for Open-Meteo; new outage cases run with `OPEN_METEO_DOWN=1` (Paris now, Rome Saturday to Tuesday) | **6/6**: the agent calls the tool, says the data is unavailable and invents no temperature (predicted 4/6) |
 | 2026-12-27 | gemma4 | Tools from one response run in parallel (`Promise.all`) | gemma4 asks for both cities in one response ("Vienna or Budapest in March?"). Two `get_climate` calls, median of 5: 171 ms one after the other, 87 ms in parallel. About 1% of a 9 s model step: it only matters for slow tools or many at once |
+| 2026-12-27 | gemma4, team | Team evals (`EVAL_AGENT=team`); new case "budget, Madrid, me my parents and my two sisters" (5 people); budget cases, 3 runs | 13/15; Madrid 1/3: `people` 4 and 3. The two cases that are near copies of the budget expert's few-shot examples pass 3/3 |
+| 2026-12-27 | gemma4, team | Budget expert few-shot v2: varied examples (2, 3, 4 and 6 people), none an eval phrase | 13/15; Prague and Athens still 3/3 without the leaked examples. Madrid 10 runs: 7/10, every failure from the coordinator writing "3 people" to the expert |
+| 2026-12-27 | gemma4, single | Same Madrid case, 10 runs | **10/10**, with no few-shot examples at all |
+| 2026-12-27 | gemma4, team | Coordinator passes who is traveling in the user's words instead of counting | Madrid **10/10**. Full eval **46/51 (90%)**, 34.9 s per run; "local food, Lisbon" 0/3 (no expert covers it) |
+| 2026-12-27 | gemma4, single | Full eval on the same code | **49/51 (96%)**, 20.6 s per run, 2.4x fewer input tokens than the team; "long conversation" 1/3 (team 3/3). Single agent stays the default ([ADR-0003](docs/decisions/0003-single-agent-over-team.md)) |
 
 ### Itinerary eval
 

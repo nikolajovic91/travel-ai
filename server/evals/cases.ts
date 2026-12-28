@@ -166,6 +166,16 @@ export const cases: EvalCase[] = [
     },
   },
   {
+    // Five people and wording that is in no few-shot example.
+    name: "budget, Madrid, me my parents and my two sisters",
+    question:
+      "Me, my parents and my two sisters are going to Madrid for 3 nights. The hotel is 150€ per night. How much will it cost?",
+    expect: {
+      tool: "estimate_budget",
+      input: { people: 5, nights: 3, hotelPerNight: 150 },
+    },
+  },
+  {
     name: "weather Saturday to Tuesday, Paris",
     question: "What will the weather be like in Paris from Saturday to Tuesday?",
     expect: {
