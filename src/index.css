@@ -7,12 +7,34 @@
   --color-primary: #2f6fed;
   --color-primary-hover: #2559c7;
   --color-primary-soft: #eaf0ff;
+  --color-primary-strong: #dde8ff;
+  --color-danger-bg: #fff4f2;
+  --color-danger-border: #f3c4bc;
+  --color-danger: #9a2b1b;
   --radius: 12px;
 
   color-scheme: light;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--color-text);
   background-color: var(--color-bg);
+}
+
+/* Dark theme: soft dark grey, not black, and text that is not pure white. */
+:root[data-theme="dark"] {
+  --color-bg: #15181d;
+  --color-surface: #1e2229;
+  --color-border: #2e343d;
+  --color-text: #d9dee5;
+  --color-text-muted: #8b95a3;
+  --color-primary: #5b8def;
+  --color-primary-hover: #4677d9;
+  --color-primary-soft: #232d40;
+  --color-primary-strong: #2b3a55;
+  --color-danger-bg: #3a2220;
+  --color-danger-border: #6b302a;
+  --color-danger: #f0a297;
+
+  color-scheme: dark;
 }
 
 * {

@@ -39,7 +39,7 @@
 }
 
 .sidebar__new-chat:hover {
-  background: #dde8ff;
+  background: var(--color-primary-strong);
 }
 
 .sidebar__section {
@@ -82,6 +82,15 @@
   background: var(--color-primary-soft);
   color: var(--color-primary);
   font-weight: 600;
+}
+
+.sidebar__theme {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 
 .sidebar__footer {
@@ -203,9 +212,9 @@
 }
 
 .message--error .message__bubble {
-  background: #fff4f2;
-  border-color: #f3c4bc;
-  color: #9a2b1b;
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger);
 }
 
 /* Typing indicator */
@@ -321,8 +330,8 @@
 }
 
 .tool--error {
-  background: #fff4f2;
-  color: #9a2b1b;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 /* Booking request */
@@ -371,7 +380,7 @@
 .booking__error {
   margin: 6px 0 0;
   font-size: 0.85rem;
-  color: #9a2b1b;
+  color: var(--color-danger);
 }
 
 .booking__actions {
@@ -478,7 +487,7 @@
 }
 
 .itinerary__status--error {
-  color: #9a2b1b;
+  color: var(--color-danger);
 }
 
 .itinerary__days {
