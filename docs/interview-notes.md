@@ -95,6 +95,25 @@ Odgovor ima četiri dela: **šta sam promenio** (2 stvari), **jedno iznenađenje
 >
 > *For long chats I summarize older messages. The trade-off: on the small model accuracy dropped from 9 to 7 out of 10 on that case, while Haiku stayed at 10 out of 10. So the cost of a technique depends on the model, and I measure it on the model that goes to production. The final Haiku eval passed 48 out of 48 and cost about four cents."*
 
+### M3 intervju provera (27. 12. 2026)
+**1. "Tell me about the tool design work on your agent. What problems did you find, how did you fix them, and how do you know?"**
+*"I found two tools that overlapped: a generic forecast and a trip-weather tool that works out dates in code. Both descriptions said 'trip planning', so for 'Saturday to Tuesday' the small model picked the generic one and included Friday, a day outside the trip. I rewrote the description to say when not to use it and which tool to use instead, with examples that aren't eval phrases. Same model: 0 of 3 to 3 of 3, and the full eval showed nothing else broke. I also made tool errors useful to the model, added retries for the weather API, and ran tool calls from one response in parallel, which I measured: it saved 85 ms on a 9-second step, so about 1%."*
+
+**2. "What happens when the weather API is down? From the HTTP call to the user."**
+*"Each call has a 5-second timeout and up to three attempts with exponential backoff and jitter, but only for transient errors: network, timeout, 429, 5xx. A 400 would fail again, so it isn't retried. If all attempts fail, the tool returns an error result with is_error and a message written for the model: the data is unavailable, tell the user, don't guess. The model then tells the user it can't get the weather right now. The real risk isn't the crash, it's a plausible made-up temperature, so I have an eval that simulates the outage and checks in code that no temperature appears. It passed 6 of 6."*
+
+**3. "Would you use MCP for a client's internal API?"**
+*"Yes, if more than one app or agent will use it. I'd build an MCP server that wraps the internal API, and then their own agent, Claude Desktop or Claude Code can all use it without new integration code. Credentials stay in the server, and remotely it runs over HTTP with auth. But I wouldn't expose 200 endpoints as 200 tools: the model gets confused. I'd design a few task-level tools around what users actually do. If it's one app calling two endpoints, plain tool use is simpler."*
+
+**Šta mi je falilo:**
+- Pomešao alat i MCP („multiple MCPs like get_forecast“): imamo jedan MCP server sa 5 alata.
+- Bez konkretnog problema (petak van puta) i bez brojki (0/3 → 3/3, 6/6, 171 → 87 ms).
+- Pripisao popravci few-shot; ključ je bio „when NOT, use X instead“.
+- „Pre“ greška nije išla korisniku nego modelu, kao sirova poruka; propustio glavni rizik: izmišljena brojka.
+- Bez mehanizma retry-ja (timeout, backoff, jitter, šta se ne ponavlja).
+- MCP: bez „zašto“ (standard, više klijenata), bez „kada ne“ i bez zamke 200 endpointa = 200 alata.
+- „We“ umesto „I“ (treći put).
+
 ## Šta me ističe na intervjuu (opšti obrazac)
 
 Ovo važi za skoro svako tehničko pitanje, ne samo za kontekst. Dobar odgovor ima ovaj redosled:
@@ -228,6 +247,34 @@ Opis kaže kada se alat koristi i šta ne može. Poruka o grešci kaže modelu �
 - Pre toga proveriti da li model uopšte traži više alata odjednom (gemma4 traži).
 
 **Kako reći:** *"I ran tool calls from the same model response in parallel, which is safe because the model asked for all of them before seeing any result. It halved the tool time, 171 to 87 milliseconds, but I measured that the model step is about 9 seconds, so for users it was around one percent. The lesson: measure where the time goes before optimizing. Here the real lever is the model: fewer steps, a faster model, or streaming so the user sees text sooner."*
+
+### "Why does the tool return an error with is_error instead of throwing?" (M3, 27. 12. 2026)
+**Definicija:** `is_error: true` u `tool_result` bloku govori modelu da alat nije uspeo i da je tekst poruka o grešci, a ne podatak.
+
+**Key facts:**
+- Model može da se oporavi: pozove alat ponovo sa drugim argumentima (M2: „call again with days: 1“; „Could not find city“ → drugo ime) ili kaže korisniku da podataka nema.
+- Izuzetak bi srušio ceo zahtev: korisnik dobija 500, model ne zna šta se desilo.
+- Kod nas: `toolError` u `server/mcp/shared/tool-result.ts`; `runTools` prosleđuje `is_error`.
+- Moja zamka: rekao sam samo „model lepo javi grešku“, a propustio da model može da **popravi poziv**.
+
+**Kako reći:** *"The tool returns the error as a result with is_error, so the model knows it's an error, not data. Then it can recover: call the tool again with different arguments, or tell the user the data is unavailable instead of guessing. If the tool threw an exception, the whole request would fail and the model would never get the chance. That's why error messages are written for the model: what went wrong and what to send instead."*
+
+### MCP: pojmovi i "Why MCP instead of a direct integration?" (M3, 27. 12. 2026)
+**Definicije u jednoj rečenici:**
+- **MCP (Model Context Protocol):** otvoren standard kako AI aplikacija otkriva i poziva spoljne alate i podatke.
+- **Host:** aplikacija u kojoj žive model i razgovor (naš Express server, Claude Desktop, Claude Code).
+- **Client:** deo hosta koji drži jednu vezu sa jednim serverom (`connectTravelTools` u `server/agent/mcp-tools.ts`).
+- **Server:** proces koji nudi alate, „wrapper“ oko nekog sistema (`server/mcp/travel-server.ts`, 5 alata oko Open-Meteo).
+- **Transport:** kako poruke putuju. **stdio:** host pokrene server kao podproces, lokalno, bez mreže (mi). **Streamable HTTP:** udaljen server preko mreže, uz autentikaciju.
+- **Tools / resources / prompts:** akcije koje model poziva / podaci za čitanje / gotovi šabloni. Mi koristimo samo tools.
+
+**Zašto MCP:** standard umesto N × M integracija (svaka aplikacija sa svakim sistemom) dobijaš N + M: jedan server po sistemu, svaki host ga koristi bez novog koda. Ključeve drži server, ne model.
+
+**Pitanje:** „Šta menjaš u alatima da bi radili u Claude Desktopu?“ **Ništa**: dodaš komandu koja pokreće server u Desktop konfiguraciju. Samo udaljen server traži HTTP transport i auth, a to je sloj transporta, ne alati.
+
+**Moje zamke:** rekao sam da je razlog za MCP autentikacija (nije, nego standard) i da bi alate trebalo „prilagoditi i exportovati“ za Desktop (ne treba ništa).
+
+**Kako reći:** *"MCP is an open standard for how an AI app discovers and calls tools. The host runs the model, a client inside it holds a connection to each server, and the server wraps a system, like our weather API. Without it, every app writes its own integration for every system; with it, one server works with any client. Our agent and Claude Desktop could use the same travel server without changing a line of tool code. Locally it runs over stdio; remotely you'd use the HTTP transport with auth."*
 
 ### Kad se dva ulaza sukobe
 `endDay` pobeđuje `nights`, a `nights` pobeđuje `days`. Odluči ko pobeđuje, zapiši to u kodu i u testu, i odluči da li sukob treba prijaviti ili se tiho rešava.
@@ -467,6 +514,7 @@ Klijent kaže: *"We can't send customer data outside our company."*
 - **Pravila:** primeri raznovrsni i nisu eval pitanja („on Friday“, a eval pita subotu).
 - **Kako proveravam:** eval slučajevi sa vrednostima kojih nema u primerima („just me“ = 1, „me, my parents and two cousins“ = 5).
 - **Nalaz (25. 12. 2026):** dva od tri naša primera daju 3. Za M3 reviziju.
+- **Nalaz (27. 12. 2026):** dva eval pitanja („the two of us“, „my wife me and our kid“) su skoro kopije primera, pa bi prolazila jer je odgovor došapnut (*eval leakage*). A taj prompt koristi samo tim, koji evali ne pokreću: izmena ne bi bila izmerena. Popravka ide u M4, kad evali dobiju tim.
 
 **Kako reći:** *"Few-shot means putting a few input and output examples in the prompt so the model copies the pattern. It helps with format and edge cases, but the model can copy the surface too: if every example says three people, it leans towards three. So I keep the examples varied, never use eval questions as examples, and test with values that aren't in the examples."*
 
