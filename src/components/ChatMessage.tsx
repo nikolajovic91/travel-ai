@@ -67,17 +67,20 @@ function ChatMessage({
             ))}
           </ul>
         )}
-        <div className="message__bubble">
-          {typing ? (
-            <span className="typing" aria-label="Assistant is typing">
-              <span />
-              <span />
-              <span />
-            </span>
-          ) : (
-            text
-          )}
-        </div>
+        {/* No bubble when the assistant only called a tool, like a booking request. */}
+        {(typing || text) && (
+          <div className="message__bubble">
+            {typing ? (
+              <span className="typing" aria-label="Assistant is typing">
+                <span />
+                <span />
+                <span />
+              </span>
+            ) : (
+              text
+            )}
+          </div>
+        )}
         {confirmation && (
           <BookingCard confirmation={confirmation} onDecide={(approved) => onDecide?.(approved)} />
         )}

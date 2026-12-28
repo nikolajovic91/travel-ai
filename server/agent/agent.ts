@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ToolOutput } from "./mcp-tools.ts";
 import type { AgentEvent, BookingPreview } from "../../shared/api.ts";
-import { callModel } from "./provider.ts";
+import { callModel, type ModelCall } from "./provider.ts";
 
 export type { AgentEvent };
 
@@ -53,13 +53,10 @@ export async function runAgent(
       onEvent({ type: "text", text: separator + delta });
     };
 
-    const { response, usage } = await callModel(
-      agent.system,
-      messages,
-      agent.tools,
-      onText,
+    const { response } = await retryIfEmpty(
+      () => callModel(agent.system, messages, agent.tools, onText),
+      (usage) => onEvent({ type: "usage", usage }),
     );
-    onEvent({ type: "usage", usage });
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "max_tokens") {
@@ -99,6 +96,37 @@ export async function runAgent(
   }
 
   throw new Error(`Agent did not finish within ${MAX_STEPS} steps.`);
+}
+
+/** The model gave up and wrote nothing twice. Shown to the user, never saved. */
+export class EmptyAnswerError extends Error {
+  constructor() {
+    super("The model returned an empty answer.");
+  }
+}
+
+/** No tool call and no text: never a valid answer, and the API rejects it in the history. */
+export function isEmptyResponse(content: Anthropic.ContentBlockParam[]): boolean {
+  return content.every((block) => block.type === "text" && !block.text.trim());
+}
+
+/**
+ * Small local models sometimes answer with nothing, mostly right after a tool
+ * result. The same call usually works the second time, so it is made once
+ * more; if it is empty again, the turn fails instead of saving an empty answer.
+ * Every call's usage is reported, the empty one too: it was paid for.
+ */
+export async function retryIfEmpty(
+  call: () => Promise<ModelCall>,
+  onUsage: (usage: ModelCall["usage"]) => void,
+): Promise<ModelCall> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = await call();
+    onUsage(result.usage);
+    if (!isEmptyResponse(result.response.content)) return result;
+    console.warn(`Empty model answer (attempt ${attempt} of 2).`);
+  }
+  throw new EmptyAnswerError();
 }
 
 function isToolUse(block: Anthropic.ContentBlockParam): block is Anthropic.ToolUseBlockParam {

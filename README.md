@@ -7,7 +7,7 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
 ## What it does
 
 - **Chat UI** (React + Vite) that streams answers and shows each tool call as it runs, plus how long the answer took.
-- **Agent loop** ([server/agent/agent.ts](server/agent/agent.ts)): the model calls tools until it can answer, capped at 5 steps. Tools the model asks for in one response run in parallel.
+- **Agent loop** ([server/agent/agent.ts](server/agent/agent.ts)): the model calls tools until it can answer, capped at 5 steps. Tools the model asks for in one response run in parallel. An empty answer (no text, no tool call) is asked for once more; a second empty one ends the turn with an error, so nothing empty is saved to the history.
 - **Model provider** ([server/agent/provider.ts](server/agent/provider.ts)): Ollama by default, the Claude API only when asked for (`AGENT_PROVIDER=claude`), or a scripted fake model. Every call logs its tokens and cost.
 - **MCP tool server** ([server/mcp/travel-server.ts](server/mcp/travel-server.ts)) with five tools, using the free [Open-Meteo](https://open-meteo.com/) API:
 

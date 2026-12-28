@@ -2,7 +2,16 @@ import type Anthropic from "@anthropic-ai/sdk";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BookingPreview } from "../../shared/api.ts";
-import { runTools, splitConfirmations, type AgentEvent, type ConfirmCheck } from "./agent.ts";
+import {
+  EmptyAnswerError,
+  isEmptyResponse,
+  retryIfEmpty,
+  runTools,
+  splitConfirmations,
+  type AgentEvent,
+  type ConfirmCheck,
+} from "./agent.ts";
+import type { ModelCall } from "./provider.ts";
 
 function toolUse(id: string, city: string): Anthropic.ToolUseBlockParam {
   return { type: "tool_use", id, name: "get_weather", input: { city } };
@@ -108,4 +117,33 @@ test("without confirmTools every tool runs", () => {
   const split = splitConfirmations({}, [booking("b", "Rome")], () => {});
   assert.equal(split.pending, undefined);
   assert.deepEqual(split.toRun.map((block) => block.id), ["b"]);
+});
+
+function modelCall(content: ModelCall["response"]["content"]): ModelCall {
+  return {
+    response: { content, stop_reason: "end_turn" } as ModelCall["response"],
+    usage: { model: "fake", inputTokens: 10, outputTokens: 1, costUsd: 0 },
+  };
+}
+
+test("empty answers: no blocks or blank text; a tool call is not empty", () => {
+  assert.ok(isEmptyResponse([]));
+  assert.ok(isEmptyResponse([{ type: "text", text: "  \n" }]));
+  assert.ok(!isEmptyResponse([{ type: "text", text: "Done." }]));
+  assert.ok(!isEmptyResponse([toolUse("a", "Rome")]));
+});
+
+test("an empty answer is asked for once more, and both calls are counted", async () => {
+  const answers = [modelCall([]), modelCall([{ type: "text", text: "Booked." }])];
+  let usages = 0;
+  const result = await retryIfEmpty(async () => answers.shift()!, () => usages++);
+  assert.deepEqual(result.response.content, [{ type: "text", text: "Booked." }]);
+  assert.equal(usages, 2);
+});
+
+test("two empty answers fail the turn instead of saving nothing", async () => {
+  await assert.rejects(
+    retryIfEmpty(async () => modelCall([]), () => {}),
+    EmptyAnswerError,
+  );
 });

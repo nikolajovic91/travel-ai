@@ -669,6 +669,11 @@ Isti princip je ADR-0003 na nivou tima: složenije rešenje, izmereno sporije i 
 - Ne čuvaj podatke za izvršenje u browseru: klijent šalje samo odluku.
 - Zaštita od duplog klika u UI-ju (disabled dugme) nije dovoljna: dva taba ili direktan API poziv. Garancija je u bazi (`WHERE status = 'pending'`).
 
+### "The model returned an empty answer. What do you do?" (M4, 28. 12. 2026)
+- Nalaz iz ručne probe: posle potvrde rezervacije gemma4 je vratio 1 token i prazan sadržaj; UI je prikazao prazan oblačić, a prazna poruka je sačuvana u istoriji (Claude API takvu istoriju odbija).
+- Ispravka u petlji: prazan odgovor (bez teksta i bez alata) se traži još jednom; drugi prazan → jasna greška korisniku, ništa se ne čuva. Oba poziva se računaju u cenu.
+- **Kako reći:** *"I treat model output like any external input: validate it before I use or store it. An empty answer is never valid, so the loop asks once more, and if it's empty again the user gets a clear error instead of a blank message, and nothing broken goes into the history."*
+
 ### "Why types shared between client and server?" (M4, 28. 12. 2026)
 - Pre: `BookingPreview` i događaji toka postojali su dva puta, na serveru i na frontendu; preimenovano polje bi puklo tek u browseru.
 - Posle: `shared/api.ts`, samo tipovi (bez serverskog koda u browseru). Proba: preimenovan `checkOut` → `tsc` prijavio greške i na serveru i u `BookingCard.tsx`.

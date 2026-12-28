@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { ChatView, StreamEvent } from "../shared/api.ts";
 
-import { runAgent, type AgentEvent } from "./agent/agent.ts";
+import { EmptyAnswerError, runAgent, type AgentEvent } from "./agent/agent.ts";
 import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "./agent/history.ts";
 import { providerName } from "./agent/provider.ts";
 import { connectTravelTools } from "./agent/mcp-tools.ts";
@@ -207,7 +207,9 @@ async function streamTurn(
     const message =
       error instanceof Anthropic.AuthenticationError
         ? "The server has no valid Claude credentials."
-        : "Agent failed to complete the response.";
+        : error instanceof EmptyAnswerError
+          ? "The assistant returned an empty answer. Please try again."
+          : "Agent failed to complete the response.";
     send({ type: "error", message });
     return false;
   } finally {
