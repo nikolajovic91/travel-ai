@@ -192,6 +192,15 @@ Mali modeli ne umeju pouzdano da računaju (datumi, sabiranje). Model treba da r
 ### Opisi alata i poruke o greškama pišu se za model
 Opis kaže kada se alat koristi i šta ne može. Poruka o grešci kaže modelu šta da uradi umesto toga. Primer: „The trip length is unknown. Ask the user how many days…". Alat ne može da pita korisnika, ali ovako kaže modelu da pita.
 
+### "Your agent calls the wrong tool. How do you debug and fix it?" (M3, 27. 12. 2026)
+**Key facts:**
+- Dva alata su se preklapala: `get_forecast` (grad i broj dana od danas) i `get_trip_weather` (dani i datumi se računaju u kodu). Oba opisa su govorila o „planiranju puta“.
+- qwen3 je za „Saturday to Tuesday“ birao `get_forecast` sa 5 dana od danas, pa je u odgovor ušao i petak (11,6°C), van puta.
+- Popravka: opis `get_forecast` sad kaže kada NE (korisnik navodi dane, datume ili dužinu puta) i šta umesto toga (`get_trip_weather`). Primeri u opisu namerno nisu fraze iz evala, da ne bude overfitting.
+- Brojke: qwen3 **0/3 → 3/3**; gemma4 ceo eval 44/48, a padovi su samo u slučajevima koji su i ranije skakali.
+
+**Kako reći:** *"I first reproduce it with an eval case and read which tool was called and with what arguments. In our case two tools overlapped: a generic forecast and a trip-weather tool that works out the dates in code. Both descriptions said 'trip planning', so the small model picked the generic one and included a day outside the trip. I rewrote the description to say when NOT to use it and which tool to use instead, with examples that aren't the eval phrases. Same model, 0 of 3 to 3 of 3, and the full eval showed nothing else broke. If descriptions alone don't fix it, the next step is fewer tools per agent, or merging the overlapping ones."*
+
 ### Kad se dva ulaza sukobe
 `endDay` pobeđuje `nights`, a `nights` pobeđuje `days`. Odluči ko pobeđuje, zapiši to u kodu i u testu, i odluči da li sukob treba prijaviti ili se tiho rešava.
 

@@ -128,6 +128,8 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-25 | Claude Haiku 5.5 | End of M2: full eval, 16 cases x 3 | **48/48 (100%)**, 4.2 s per run, $0.041 |
 | 2026-12-25 | Claude Haiku 5.5 | "long conversation, Lisbon hotel cost" x 10 | **10/10** (gemma4 7/10): the summary costs accuracy only on the small model |
 | 2026-12-25 | Claude Haiku 5.5 | `npm run eval:itinerary`, 8 requests x 3 | 24/24 valid, 22 on the first try and 2 after the retry. 3.0 s per request (gemma4 45 s) |
+| 2026-12-27 | qwen3:8b | `get_forecast` description says when not to use it (named days, dates, trip length) and to use `get_trip_weather` instead | "Saturday to Tuesday" **0/3 → 3/3**: before, it called `get_forecast` for 5 days from today and included Friday |
+| 2026-12-27 | gemma4 | Same change, full eval | 44/48; failures only in cases that already varied (Lisbon weekend, Rome, long conversation), none involved `get_forecast`. 19.9 s per run instead of about 9 s, cause unknown |
 
 ### Itinerary eval
 

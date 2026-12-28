@@ -57,7 +57,7 @@ export function registerForecastTool(server: McpServer) {
     "get_forecast",
     {
       description:
-        "Returns the daily forecast for a city: date, lowest and highest temperature, and chance of rain. Starts today and covers at most 16 days. Use for trip planning and questions about the coming days. There is no data for dates more than 16 days ahead.",
+        "Returns the daily forecast for a city: date, lowest and highest temperature, and chance of rain. Starts today and covers at most 16 days. Use only for general questions about the coming days, like \"what will the weather be like this week\". Do not use it when the user names days, dates or a trip length, like \"from Monday to Thursday\" or \"for a week\": use get_trip_weather instead, which works out the dates. There is no data for dates more than 16 days ahead.",
       inputSchema: {
         city: z
           .string()
