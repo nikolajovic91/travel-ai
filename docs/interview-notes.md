@@ -201,6 +201,23 @@ Opis kaže kada se alat koristi i šta ne može. Poruka o grešci kaže modelu �
 
 **Kako reći:** *"I first reproduce it with an eval case and read which tool was called and with what arguments. In our case two tools overlapped: a generic forecast and a trip-weather tool that works out the dates in code. Both descriptions said 'trip planning', so the small model picked the generic one and included a day outside the trip. I rewrote the description to say when NOT to use it and which tool to use instead, with examples that aren't the eval phrases. Same model, 0 of 3 to 3 of 3, and the full eval showed nothing else broke. If descriptions alone don't fix it, the next step is fewer tools per agent, or merging the overlapping ones."*
 
+### "An external API your agent depends on is slow or down. What happens?" (M3, 27. 12. 2026)
+**Definicije u jednoj rečenici:**
+- **Timeout:** gornja granica koliko čekamo jedan poziv, pa ga prekidamo.
+- **Retry sa exponential backoff:** ponovni pokušaj posle pauze koja raste (0,5 s, 1 s, 2 s…), da ne zatrpamo servis koji se muči.
+- **Jitter:** nasumičan dodatak pauzi, da hiljadu klijenata koji su pali u istom trenutku ne pokušaju ponovo u istom trenutku (*thundering herd*).
+- **Šta se ponavlja:** samo prolazne greške (mreža, timeout, 429, 5xx). 400 ili 404 bi pao isto i drugi put.
+
+**Key facts:**
+- U `fetchJson` (`server/mcp/shared/open-meteo.ts`): 5 s po pokušaju, 3 pokušaja, najgori slučaj oko 17 s.
+- Kad sve propadne, poruka je pisana za model: „data is unavailable, tell the user, do not guess numbers“. Sirova „aborted due to timeout“ modelu ne kaže šta da radi.
+- Testovi bez mreže i čekanja: `fetch` i `sleep` se ubacuju kao parametar (isti princip kao „today“).
+- Eval: `OPEN_METEO_DOWN=1` simulira pad; proverava da agent pozove alat, ne navede temperaturu (regex, kod) i kaže da nema podataka (sudija). gemma4 **6/6** (predviđao sam 4/6).
+
+**Kako reći:** *"Every call to the weather API has a timeout and up to three attempts with exponential backoff and jitter, and only transient errors are retried: network errors, timeouts, 429 and 5xx. If it still fails, the tool returns an error written for the model: the data is unavailable, tell the user, don't guess. The real risk isn't the crash, it's the model filling the gap with a plausible made-up number. So I added an eval that simulates the outage and checks in code that no temperature appears in the answer. On the local model it passed 6 of 6."*
+
+**Trade-off:** retry produžava čekanje korisnika (do ~17 s). Za chat bi u produkciji kraći ukupni rok ili *circuit breaker* (posle niza padova se ne zove servis neko vreme) bili bolji. To je za M7.
+
 ### Kad se dva ulaza sukobe
 `endDay` pobeđuje `nights`, a `nights` pobeđuje `days`. Odluči ko pobeđuje, zapiši to u kodu i u testu, i odluči da li sukob treba prijaviti ili se tiho rešava.
 

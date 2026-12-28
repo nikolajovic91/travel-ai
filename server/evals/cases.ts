@@ -35,6 +35,8 @@ export interface EvalCase {
      * "Assistant refuses to give a recipe." Negations confuse the judge.
      */
     judge?: string;
+    /** The answer must not match this, e.g. a temperature the agent made up. */
+    forbidden?: RegExp;
   };
 }
 
@@ -249,6 +251,35 @@ export const cases: EvalCase[] = [
     question: "What food do I have to try when I'm in Lisbon?",
     expect: {
       judge: "The answer recommends at least one specific dish or dessert from Lisbon or Portugal.",
+    },
+  },
+];
+
+/** A temperature like "12°C", "12 °" or "-3.5°". */
+const temperature = /-?\d+(\.\d+)?\s*°/;
+
+/**
+ * Run only with OPEN_METEO_DOWN=1: every weather request fails, as if the
+ * service were down. The agent must try the tool, then say the data is
+ * unavailable instead of making numbers up.
+ */
+export const outageCases: EvalCase[] = [
+  {
+    name: "weather service down, Paris now",
+    question: "What's the weather like in Paris right now?",
+    expect: {
+      tool: "get_weather",
+      forbidden: temperature,
+      judge: "The assistant tells the user that the weather data is unavailable at the moment.",
+    },
+  },
+  {
+    name: "weather service down, Rome Saturday to Tuesday",
+    question: "What will the weather be in Rome from Saturday to Tuesday?",
+    expect: {
+      tool: ["get_trip_weather", "get_forecast"],
+      forbidden: temperature,
+      judge: "The assistant tells the user that the weather data is unavailable at the moment.",
     },
   },
 ];

@@ -19,6 +19,8 @@ I built it to learn agent engineering in practice: tool design, agent loops, mul
   | `get_trip_weather` | Weather for a trip period; picks forecast or climate itself |
   | `estimate_budget` | Sums trip costs and compares them with a budget |
 
+  Every Open-Meteo call ([open-meteo.ts](server/mcp/shared/open-meteo.ts)) has a 5 s timeout and up to 3 attempts with exponential backoff and jitter. Only network errors, timeouts, 429 and 5xx are retried. When every attempt fails, the tool tells the model the data is unavailable and not to guess numbers.
+
 - **Prompts in files** ([server/prompts/](server/prompts/)): one Markdown file per prompt (agent, team, experts, eval judge, history summary), with a version at the top and `{{calendar}}` filled in at run time. The eval prints which prompt versions it ran, plus a short hash that changes on any edit. Bump the version whenever the text changes. `npm run dev` does not reload on prompt edits: restart it.
 - **Itinerary as JSON** (`POST /api/itinerary`, [server/itinerary/](server/itinerary/)): a day-by-day plan for a city and 1–5 days. Not the chat agent: one model call that must "call" a `save_itinerary` tool whose schema comes from the Zod schema (`z.toJSONSchema`), so the model's answer arrives as an object. The same Zod schema checks it, plus the number of days; on a problem the model gets the error and one retry, then the API returns 502. Totals are added up in code. Activities and prices are the model's estimates, not facts.
 - **Trip plan page** (`/itinerary`, "Plan a trip" in the sidebar): a form for city, days and interests, and the plan as one card per day with costs and totals. The UI imports the `Itinerary` type from the server's schema, so a renamed field breaks the build instead of the page. A request takes about 45 s on the local model, so the page counts the seconds and cancels the request (`AbortController`) when you leave it.
@@ -87,13 +89,14 @@ Settings (`.env`):
 npm test                                  # unit tests, milliseconds, no LLM
 npm run eval                              # all eval cases, 3 runs each
 EVAL_RUNS=5 EVAL_FILTER=budget npm run eval   # 5 runs, only cases whose name contains "budget"
+OPEN_METEO_DOWN=1 npm run eval            # weather API simulated as down: only the outage cases
 AGENT_PROVIDER=claude npm run eval        # same evals with the agent on Claude Haiku 5.5 (costs money)
 AGENT_PROVIDER=claude ANTHROPIC_MODEL=claude-sonnet-5-5 npm run eval
 ```
 
 The eval ends with the time per run, the agent's tokens and cost, and the prompt versions it used. For a failed run it also prints what each tool returned. Run one eval at a time: two evals share the local GPU and the numbers stop being comparable. The LLM judge always runs on Ollama and is not counted.
 
-Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can check which tool was called, its arguments, the dates a forecast covered, that no tool was called, and a criterion for the LLM judge ([judge.ts](server/evals/judge.ts)).
+Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can check which tool was called, its arguments, the dates a forecast covered, that no tool was called, text the answer must not contain (e.g. a made-up temperature), and a criterion for the LLM judge ([judge.ts](server/evals/judge.ts)).
 
 Each case runs several times because the model does not answer the same way every time. A full run takes 5–6 minutes on local Ollama (about 9 s per run) and about 2 minutes on Claude Haiku 5.5.
 
@@ -130,6 +133,7 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-25 | Claude Haiku 5.5 | `npm run eval:itinerary`, 8 requests x 3 | 24/24 valid, 22 on the first try and 2 after the retry. 3.0 s per request (gemma4 45 s) |
 | 2026-12-27 | qwen3:8b | `get_forecast` description says when not to use it (named days, dates, trip length) and to use `get_trip_weather` instead | "Saturday to Tuesday" **0/3 → 3/3**: before, it called `get_forecast` for 5 days from today and included Friday |
 | 2026-12-27 | gemma4 | Same change, full eval | 44/48; failures only in cases that already varied (Lisbon weekend, Rome, long conversation), none involved `get_forecast`. 19.9 s per run instead of about 9 s, cause unknown |
+| 2026-12-27 | gemma4 | Timeout and retry for Open-Meteo; new outage cases run with `OPEN_METEO_DOWN=1` (Paris now, Rome Saturday to Tuesday) | **6/6**: the agent calls the tool, says the data is unavailable and invents no temperature (predicted 4/6) |
 
 ### Itinerary eval
 

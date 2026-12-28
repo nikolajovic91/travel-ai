@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import {
+  getDefaultEnvironment,
+  StdioClientTransport,
+} from "@modelcontextprotocol/sdk/client/stdio.js";
 
 export interface ToolOutput {
   text: string;
@@ -13,8 +16,12 @@ const serverPath = fileURLToPath(
 
 export async function connectTravelTools(): Promise<Client> {
   const client = new Client({ name: "travel-agent", version: "0.1.0" });
+  // The SDK passes only a few safe variables (PATH, HOME...) to the server.
+  // OPEN_METEO_DOWN=1 is passed on so evals can simulate an outage.
+  const env = getDefaultEnvironment();
+  if (process.env.OPEN_METEO_DOWN) env.OPEN_METEO_DOWN = process.env.OPEN_METEO_DOWN;
   await client.connect(
-    new StdioClientTransport({ command: "npx", args: ["tsx", serverPath] }),
+    new StdioClientTransport({ command: "npx", args: ["tsx", serverPath], env }),
   );
   return client;
 }

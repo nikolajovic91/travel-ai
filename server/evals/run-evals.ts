@@ -4,7 +4,7 @@ import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "../
 import { connectTravelTools } from "../agent/mcp-tools.ts";
 import { providerName, type ModelUsage } from "../agent/provider.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
-import { cases, type EvalCase } from "./cases.ts";
+import { cases, outageCases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
 import { loadedPrompts } from "../prompts/load-prompt.ts";
 
@@ -13,9 +13,12 @@ const RUNS = Number(process.env.EVAL_RUNS ?? 3);
 
 /** Only questions whose name contains this text, e.g. EVAL_FILTER=budget */
 const FILTER = process.env.EVAL_FILTER?.toLowerCase();
+/** OPEN_METEO_DOWN=1 simulates a weather outage and runs only the outage cases. */
+const OUTAGE = process.env.OPEN_METEO_DOWN === "1";
+const pool = OUTAGE ? outageCases : cases;
 const selected = FILTER
-  ? cases.filter((c) => c.name.toLowerCase().includes(FILTER))
-  : cases;
+  ? pool.filter((c) => c.name.toLowerCase().includes(FILTER))
+  : pool;
 
 /** One tool call made by the agent during a response. */
 interface ToolCall {
@@ -67,7 +70,7 @@ async function check(
   calls: ToolCall[],
   answer: string,
 ): Promise<string | null> {
-  const { tool, input, dates, noTools, judge: criterion } = testCase.expect;
+  const { tool, input, dates, noTools, forbidden, judge: criterion } = testCase.expect;
   const called = calls.map((call) => call.name).join(", ") || "none";
 
   if (noTools && calls.length > 0) {
@@ -95,6 +98,9 @@ async function check(
       return `wrong dates: expected ${dates.start}..${dates.end}, got ${got || "none"}`;
     }
   }
+
+  const bad = forbidden && answer.match(forbidden);
+  if (bad) return `answer contains "${bad[0]}"`;
 
   if (criterion) {
     const verdict = await judge(testCase.question, answer, criterion);
@@ -176,6 +182,7 @@ if (selected.length === 0) {
 const client = await connectTravelTools();
 try {
   console.log(`Agent: ${providerName()}`);
+  if (OUTAGE) console.log("Open-Meteo simulated as down (OPEN_METEO_DOWN=1).");
   console.log(`Running ${selected.length} questions, each ${RUNS} times.\n`);
   const summary: { name: string; passed: number }[] = [];
 
