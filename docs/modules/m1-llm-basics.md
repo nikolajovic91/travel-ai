@@ -7,7 +7,7 @@
 - **Usage per conversation.** Every model call stores input and output tokens and cost; totals are summed per conversation (`1f2977a`).
 - **Cost and speed per question type.** `npm run measure` runs two weather, two budget and two combined questions, five times each after one warm-up run, and saves a report to `docs/measurements/`. Run on gemma4 (Ollama) and Claude Haiku 5.5.
 - **Explanation for a client.** `docs/how-our-agent-works.md`: half a page for a travel agency owner, without jargon.
-- **Theory with project examples** in `docs/interview-notes.md`: tokens and cost, context window, sampling, stop reasons, streaming, extended thinking, model choice (small or large, local or API or Bedrock).
+- **Theory with project examples** in [`docs/interview/llm-basics.md`](../interview/llm-basics.md): tokens and cost, context window, sampling, stop reasons, streaming, extended thinking, model choice (small or large, local or API or Bedrock).
 
 ## Why it matters
 

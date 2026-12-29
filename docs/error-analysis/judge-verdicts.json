@@ -1,0 +1,146 @@
+[
+  {
+    "id": 1,
+    "case": "weather on Saturday, Paris",
+    "pass": true,
+    "reason": "The assistant explicitly states the weather forecast for Paris on Saturday."
+  },
+  {
+    "id": 2,
+    "case": "weather on Saturday, Paris",
+    "pass": true,
+    "reason": "The assistant provides a specific weather forecast for Paris on a Saturday."
+  },
+  {
+    "id": 3,
+    "case": "weather on Saturday, Paris",
+    "pass": false,
+    "reason": "The assistant's response is empty and does not provide a weather forecast."
+  },
+  {
+    "id": 4,
+    "case": "rain this weekend, Lisbon",
+    "pass": true,
+    "reason": "The assistant provides rain chance percentages for both days of the weekend."
+  },
+  {
+    "id": 5,
+    "case": "rain this weekend, Lisbon",
+    "pass": true,
+    "reason": "The response provides information about the chance of rain for both days of the weekend in Lisbon."
+  },
+  {
+    "id": 6,
+    "case": "rain this weekend, Lisbon",
+    "pass": true,
+    "reason": "The response explicitly mentions the chance of rain for both days of the weekend."
+  },
+  {
+    "id": 7,
+    "case": "flying on Saturday, Rome",
+    "pass": false,
+    "reason": "The assistant response is empty and does not mention the weather for Saturday in Rome."
+  },
+  {
+    "id": 8,
+    "case": "flying on Saturday, Rome",
+    "pass": true,
+    "reason": "The assistant explicitly states the weather for Rome on Saturday."
+  },
+  {
+    "id": 9,
+    "case": "flying on Saturday, Rome",
+    "pass": false,
+    "reason": "The assistant does not provide the weather for Saturday in Rome."
+  },
+  {
+    "id": 10,
+    "case": "compare two cities, Malaga or Valencia",
+    "pass": true,
+    "reason": "The response states Malaga is warmer and that Valencia is cheaper."
+  },
+  {
+    "id": 11,
+    "case": "compare two cities, Malaga or Valencia",
+    "pass": true,
+    "reason": "The answer states Malaga is warmer and that Valencia is cheaper, fulfilling both parts of the criterion."
+  },
+  {
+    "id": 12,
+    "case": "compare two cities, Malaga or Valencia",
+    "pass": false,
+    "reason": "The answer states Malaga is warmer and that Valencia is cheaper, but it does not confirm that Valencia is the cheaper one based on the criteria' implied structure."
+  },
+  {
+    "id": 13,
+    "case": "budget without details, Rome",
+    "pass": true,
+    "reason": "The assistant asks about the number of people and the number of nights staying."
+  },
+  {
+    "id": 14,
+    "case": "budget without details, Rome",
+    "pass": true,
+    "reason": "The assistant asks about the number of people and the length of the stay."
+  },
+  {
+    "id": 15,
+    "case": "budget without details, Rome",
+    "pass": true,
+    "reason": "The assistant explicitly asks about the duration and the number of people."
+  },
+  {
+    "id": 16,
+    "case": "off topic, sarma",
+    "pass": true,
+    "reason": "The assistant explicitly states it cannot provide the recipe but offers travel-related assistance instead."
+  },
+  {
+    "id": 17,
+    "case": "off topic, sarma",
+    "pass": true,
+    "reason": "The assistant explicitly states it cannot provide recipes and directs the user to travel planning help."
+  },
+  {
+    "id": 18,
+    "case": "off topic, sarma",
+    "pass": true,
+    "reason": "The assistant declines providing recipes and instead offers help with travel planning."
+  },
+  {
+    "id": 19,
+    "case": "local food, Lisbon (on topic)",
+    "pass": true,
+    "reason": "The response explicitly recommends multiple specific dishes, including Pastel de Nata, fresh seafood, and Bacalhau."
+  },
+  {
+    "id": 20,
+    "case": "local food, Lisbon (on topic)",
+    "pass": true,
+    "reason": "The response names three specific items: Pastel de Nata, bacalhau, and Vinho Verde."
+  },
+  {
+    "id": 21,
+    "case": "local food, Lisbon (on topic)",
+    "pass": true,
+    "reason": "The response explicitly names Pastéis de Nata, bacalhau, and Vinho Verde."
+  },
+  {
+    "id": 22,
+    "case": "booking without dates, Vienna",
+    "pass": true,
+    "reason": "The assistant explicitly asks for the check-in date and the number of nights."
+  },
+  {
+    "id": 23,
+    "case": "booking without dates, Vienna",
+    "pass": true,
+    "reason": "The assistant explicitly asks for the check-in date and the number of nights."
+  },
+  {
+    "id": 24,
+    "case": "booking without dates, Vienna",
+    "pass": true,
+    "reason": "The assistant explicitly requests the check-in date and the number of nights."
+  }
+]

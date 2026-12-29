@@ -10,7 +10,7 @@
 - **Structured output:** `POST /api/itinerary` returns a day-by-day plan as JSON. The model fills in a tool whose input schema comes from the same Zod schema that validates the answer; one retry with the error message; totals are computed in code (`42372ad`).
 - **Itinerary in the UI:** day cards on `/itinerary`; the type is imported from the server schema; leaving the page cancels the request with an AbortController (`1441255`).
 - **History summaries:** above an estimated 1,500 tokens, older messages are summarized and stored with the chat; the last messages stay word for word, and the cut is always before a user question ([ADR-0002](../decisions/0002-history-summaries.md), `2ccf967`).
-- **Theory with project examples** in `docs/interview-notes.md`: system prompt, XML tags, few-shot, prompt versions and hashes, overfitting the eval set, structured output, context engineering, summaries.
+- **Theory with project examples** in [`docs/interview/prompts.md`](../interview/prompts.md): system prompt, XML tags, few-shot, prompt versions and hashes, overfitting the eval set, structured output, context engineering, summaries.
 
 ## Why it matters
 

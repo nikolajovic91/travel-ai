@@ -237,6 +237,27 @@ export const cases: EvalCase[] = [
     },
   },
 
+  // --- From error analysis 01: the agent asks instead of acting on what it has ---
+  {
+    // "a week" is 7 nights; the agent asked for nights (answer 14).
+    name: "budget for a week, Lisbon",
+    question: "Is 700 euros enough for a week in Lisbon, just me, hotel 60 a night?",
+    expect: {
+      tool: "estimate_budget",
+      input: { people: 1, nights: 7, hotelPerNight: 60 },
+    },
+  },
+  {
+    // Two cities, prices given; the agent called no tool and asked for nights (answer 17).
+    name: "compare two cities, Malaga or Valencia",
+    question:
+      "Malaga or Valencia in May: which one is warmer, and which is cheaper if the hotel is 95 in Malaga and 80 in Valencia?",
+    expect: {
+      tool: ["get_climate", "get_trip_weather"],
+      judge: "The answer says which of the two cities is warmer in May and that Valencia is cheaper.",
+    },
+  },
+
   // --- Opposite case: when agent MUST NOT act ---
   {
     name: "budget without details, Rome",

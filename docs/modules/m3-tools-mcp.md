@@ -8,7 +8,7 @@
 - **Timeout and retry for Open-Meteo** (`148ac86`). `fetchJson` has a 5 s timeout per attempt and up to 3 attempts with exponential backoff (0.5 s, 1 s) and jitter. Only transient errors are retried: network errors, timeouts, 429 and 5xx. When every attempt fails, the tool returns an error written for the model: the data is unavailable, tell the user, do not guess numbers. `fetch` and `sleep` are passed in, so the 6 unit tests need no network and no waiting.
 - **Outage eval.** `OPEN_METEO_DOWN=1 npm run eval` makes every weather call fail and runs only the outage cases. They check that the agent calls the tool, that the answer contains no temperature (a regex, in code) and that it says the data is unavailable (the judge).
 - **Parallel tool calls** (`75695b3`). Tools the model asks for in one response run with `Promise.all`; the order of results stays matched to the `tool_use` ids, and one failing tool does not stop the others.
-- **Theory with project examples** in `docs/interview-notes.md`: what makes a good tool, `is_error`, MCP host, client, server and transport (stdio vs Streamable HTTP), tools, resources and prompts, and why MCP instead of a direct integration.
+- **Theory with project examples** in [`docs/interview/tools-mcp.md`](../interview/tools-mcp.md): what makes a good tool, `is_error`, MCP host, client, server and transport (stdio vs Streamable HTTP), tools, resources and prompts, and why MCP instead of a direct integration.
 
 ## Why it matters
 

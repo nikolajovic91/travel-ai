@@ -111,6 +111,8 @@ Eval cases are in [server/evals/cases.ts](server/evals/cases.ts). Each case can 
 
 Each case runs several times because the model does not answer the same way every time. A full run takes 5–6 minutes on local Ollama (about 9 s per run) and about 2 minutes on Claude Haiku 5.5.
 
+**Error analysis and judge calibration.** `npm run error-analysis` runs varied new questions through the same path as the app and writes every answer, with its tool calls, to `docs/error-analysis/` for a person to note what is wrong; the notes become categories, and the most common one becomes an eval. `npm run judge-calibration` collects answers for every case with a judge criterion; after you write YES or NO under each, `npm run judge-calibration -- compare` shows the agreement with the judge, false passes and false fails.
+
 Token counts from Ollama are not comparable with Claude's: Ollama seems to count only the part of the prompt it has not cached, so it reports a few hundred input tokens where Claude reports about 3,600 for the same request. Use Claude's numbers for cost estimates.
 
 ### Results
@@ -158,6 +160,8 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-28 | gemma4 | "flying on Saturday, Rome", 10 runs, the code before the booking tool vs with it | **5/10 vs 4/10**: the booking tool is not the cause. The same code passed 9/10 on 24 Dec; this Saturday is 2 Jan, past the new year, and the model asks for "the full date" |
 | 2026-12-29 | gemma4 | "Weather in X now" as a workflow (router → `get_weather` → template) vs the agent, 4 questions × 10 runs (`npm run compare:weather-now`) | Workflow **40/40**, ~2 s median, 1 model call; agent 36/40, ~5 s, 2.1 calls (predicted 18/20 each, 2x faster). Router sent **0/40** other questions to the workflow ([ADR-0004](docs/decisions/0004-weather-now-workflow.md)) |
 | 2026-12-29 | gemma4 | Full eval with the weather-now workflow in front of the agent, 19 cases | **53/57 (93%)**, same as before, 14.0 s per run; no weather question was sent to the workflow by mistake. Failures: "weather on Saturday, Paris" 1/3 (the model returned `<\|tool_response>`), "long conversation" 0/3 (no tool call). "Flying on Saturday, Rome" 3/3 with no change to its code |
+| 2026-12-29 | gemma4 | Error analysis: 34 new questions, one run each, every answer read and noted (`npm run error-analysis`) | **7/34** with a problem (predicted 6); most common: the agent asks the user instead of using what it has. Two new eval cases: "compare two cities" **1/5** (baseline before a fix), "budget for a week" 5/5 ([categories](docs/error-analysis/01-categories.md)) |
+| 2026-12-29 | gemma4 judge | Judge calibration: 24 answers rated YES/NO by hand and by the judge (`npm run judge-calibration`) | **23/24 agree (96%)** (predicted 21/24), 0 false pass, 1 false fail; only 3 answers were bad, so next time add more failing examples |
 
 ### Itinerary eval
 
@@ -199,12 +203,14 @@ server/mcp/          MCP tool server and tools
 server/db/           SQLite schema, chat storage, pending actions and booking requests
 server/booking/      create_booking_request: input schema, checks and dates in code
 shared/api.ts        types the server sends and the browser reads
-server/evals/        eval cases, runner, LLM judge
+server/evals/        eval cases, runner, LLM judge, error analysis, judge calibration
 server/prompts/      system prompts as versioned Markdown files, and their loader
 server/itinerary/    POST /api/itinerary: Zod schema, model call with one retry
 server/workflows/    "weather in X now": router, get_weather, template; agent vs workflow comparison
 docs/decisions/      architecture decision records (ADRs)
 docs/modules/        what each learning module changed and why
 docs/measurements/   cost and speed reports from npm run measure
+docs/error-analysis/ answers with notes, categories, judge calibration
+docs/interview/      interview notes, one file per topic
 docs/how-our-agent-works.md   half-page explanation for a non-technical client
 ```

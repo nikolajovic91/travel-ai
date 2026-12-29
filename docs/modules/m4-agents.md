@@ -9,7 +9,7 @@
 - **One contract for the wire** (`shared/api.ts`). The server and the browser import the same types; renaming a field breaks `tsc` on both sides.
 - **Empty model answers** (`d18c363`). An answer with no text and no tool call is retried once, then the user gets a clear error instead of an empty bubble.
 - **"The weather in X now" as a workflow** (`82985df`, [ADR-0004](../decisions/0004-weather-now-workflow.md)). A free keyword check in code, then a short router call (`route_question`, checked with Zod), then code calls `get_weather` and a template writes the answer. Anything else, or a tool error, goes to the agent. The evals take the same path as the app. `npm run compare:weather-now` compares both paths.
-- **Theory** in `docs/interview-notes.md`: the complexity ladder (code → one model call → workflow → agent), the five workflow patterns from *Building effective agents*, when not to use an agent, human-in-the-loop definitions.
+- **Theory** in [`docs/interview/agents.md`](../interview/agents.md): the complexity ladder (code → one model call → workflow → agent), the five workflow patterns from *Building effective agents*, when not to use an agent, human-in-the-loop definitions.
 
 ## Why it matters
 
