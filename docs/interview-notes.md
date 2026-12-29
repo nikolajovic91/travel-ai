@@ -21,6 +21,8 @@ Obrazac: **problem → šta sam uradio → jedna brojka.** Pamti smer i red veli
 
 11. **Potvrda pre akcije (M4).** Agent ne sme sam da rezerviše → petlja staje, korisnik potvrdi, baza garantuje jedno izvršenje; alat prima „saturday“ umesto tačnog datuma → *"the model asked for a date in half the runs; after moving the date to code it booked correctly every time."*
 
+12. **Workflow umesto agenta (M4).** „Vreme sada“ uvek ima iste korake → router, alat i šablon u kodu umesto agenta → *"right 40 of 40 times instead of 36, in 2 seconds instead of 5."*
+
 **Cena celog projekta do sad:** *"about ten cents on the Claude API; everything else ran on a local model."*
 
 ---
@@ -628,6 +630,20 @@ Isti princip je ADR-0003 na nivou tima: složenije rešenje, izmereno sporije i 
 **Lestvica u jednoj rečenici:** *"If code can compute the answer, I don't use a model at all. If it's one language task, one model call. A workflow when the steps are known, and an agent only when the model has to choose them, and only if the flexibility is worth the extra latency and cost."*
 
 **Kako reći:** *"Start with the simplest thing that works: a single model call, then a fixed workflow, and an agent only when the steps can't be known in advance. Agents trade latency and cost for flexibility, so I only pay that when I need the flexibility, and I measure it."*
+
+### "Did you ever replace an agent with something simpler?" (M4 zadatak 4, 29. 12. 2026)
+**Routing** = korak koji klasifikuje ulaz i šalje ga na pravi put; ne odgovara, nego bira ko odgovara.
+
+**Key facts:**
+- „Vreme u gradu X sada“ ima uvek iste korake, a agent je trošio 2 poziva modela (izbor alata među 6, pa prepisivanje rezultata).
+- Workflow: router (1 kratak poziv, samo `{intent, city}`) → kod zove `get_weather` → šablon. Broj ide direktno iz alata, model ga ne prepisuje.
+- Merenje (4 pitanja × 10, gemma4): workflow **40/40**, ~2 s, 1 poziv; agent 36/40, ~5 s, 2,1 poziva. Agent je padao jer izostavi broj iz alata ili vrati prazan odgovor.
+- Najveći rizik routinga je pogrešno usmerenje: **0/40** (subota, dva grada, budžet, „And in Madrid?“ su otišli agentu).
+- Skrivena cena: pitanje koje router pošalje agentu plaća jedan poziv viška. Zato prvo besplatan filter u kodu (reč „weather“, „cold“, „vreme“…), pa tek onda router. Sve sumnjivo i greška alata idu agentu.
+- Medijana, ne prosek: prvo pokretanje 47 s (Ollama učitava model) bi pokvarilo prosek.
+- Šta ne znamo: koliko često se ovo pita. Kod klijenta prvo logovi, pa odluka ([ADR-0004](decisions/0004-weather-now-workflow.md)).
+
+**Kako reći:** *"One question type always took the same steps, so I replaced the agent there with a workflow: a short router call picks the path, code calls the weather tool, and a template writes the answer. I measured both on the same questions: the workflow was right 40 of 40 times against the agent's 36, in about 2 seconds instead of 5, with one model call instead of two, and the router never sent a wrong question to it. The trade-off is a plainer answer and a small extra call when a weather question goes on to the agent, so a free keyword check in code runs before the router."*
 
 ### "Single agent or multi-agent? How did you decide?" (M4, 27. 12. 2026)
 **Key facts:**

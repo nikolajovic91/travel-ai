@@ -65,6 +65,8 @@ One request: the UI sends the conversation, the API loads the saved history and 
 
 **Evals check outcomes, not implementation.** The weekday case checks which dates the forecast actually covered, so it still passes if the model sends dates instead of day names.
 
+**A workflow where the steps never change.** "What's the weather in Rome right now?" does not go to the agent: a short router call says where the question goes, code calls `get_weather`, and a template writes the answer. Only messages with a weather word pay for the router, and anything else, or a tool error, goes to the agent. In 40 runs it was right 40/40 against the agent's 36/40, in about 2 s instead of 5 s, with one model call instead of two ([ADR-0004](docs/decisions/0004-weather-now-workflow.md)). Compare with `npm run compare:weather-now`; turn it off with `WEATHER_WORKFLOW=off`.
+
 Each decision with its trade-offs is recorded in [docs/decisions/](docs/decisions/), starting with [why the agent loop is our own](docs/decisions/0001-own-agent-loop.md).
 
 ## Running it
@@ -154,6 +156,7 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-28 | gemma4 | Room type picked in code from the number of guests unless the user asks for one | **10/10** |
 | 2026-12-28 | gemma4 | Full eval with the booking tool, 19 cases | **53/57 (93%)** (predicted 54/57), 22.4 s per run; both booking cases 3/3, "long conversation" 3/3; "flying on Saturday, Rome" 0/3 |
 | 2026-12-28 | gemma4 | "flying on Saturday, Rome", 10 runs, the code before the booking tool vs with it | **5/10 vs 4/10**: the booking tool is not the cause. The same code passed 9/10 on 24 Dec; this Saturday is 2 Jan, past the new year, and the model asks for "the full date" |
+| 2026-12-29 | gemma4 | "Weather in X now" as a workflow (router → `get_weather` → template) vs the agent, 4 questions × 10 runs (`npm run compare:weather-now`) | Workflow **40/40**, ~2 s median, 1 model call; agent 36/40, ~5 s, 2.1 calls (predicted 18/20 each, 2x faster). Router sent **0/40** other questions to the workflow ([ADR-0004](docs/decisions/0004-weather-now-workflow.md)) |
 
 ### Itinerary eval
 
@@ -198,6 +201,7 @@ shared/api.ts        types the server sends and the browser reads
 server/evals/        eval cases, runner, LLM judge
 server/prompts/      system prompts as versioned Markdown files, and their loader
 server/itinerary/    POST /api/itinerary: Zod schema, model call with one retry
+server/workflows/    "weather in X now": router, get_weather, template; agent vs workflow comparison
 docs/decisions/      architecture decision records (ADRs)
 docs/modules/        what each learning module changed and why
 docs/measurements/   cost and speed reports from npm run measure

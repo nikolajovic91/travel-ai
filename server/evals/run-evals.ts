@@ -2,13 +2,14 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { runAgent } from "../agent/agent.ts";
 import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "../agent/history.ts";
 import { connectTravelTools, runMcpTool, type ToolOutput } from "../agent/mcp-tools.ts";
-import { providerName, type ModelUsage } from "../agent/provider.ts";
+import { callModel, providerName, type ModelUsage } from "../agent/provider.ts";
 import { teamAgent } from "../agent/team.ts";
 import { travelAgent } from "../agent/travel-agent.ts";
 import type { AgentEvent } from "../agent/agent.ts";
 import { cases, outageCases, type EvalCase } from "./cases.ts";
 import { judge } from "./judge.ts";
 import { loadedPrompts } from "../prompts/load-prompt.ts";
+import { tryWeatherNow, WEATHER_WORKFLOW_ON } from "../workflows/weather-now.ts";
 
 /** How many times to run each question. Can be changed with EVAL_RUNS=5 npm run eval */
 const RUNS = Number(process.env.EVAL_RUNS ?? 3);
@@ -181,6 +182,22 @@ async function runOnce(client: Client, testCase: EvalCase): Promise<RunResult> {
 
   let summary: string | null = null;
   try {
+    // The same path as the app: "the weather in X now" is answered by the
+    // workflow; everything else goes on to the agent (WEATHER_WORKFLOW=off
+    // measures the agent alone).
+    if (AGENT === "single") {
+      const routed = await tryWeatherNow(
+        testCase.question,
+        callModel,
+        record((name, input) => runMcpTool(client, name, input)),
+      );
+      if (routed) addUsage(routed.usage);
+      if (routed?.handled) {
+        answer = routed.answer;
+        return { failure: await check(testCase, calls, answer), calls, handoffs, answer, summary };
+      }
+    }
+
     // The same history handling as the app: a long history is summarized.
     const compacted = await compactHistory(
       [...(testCase.history ?? []), { role: "user", content: testCase.question }],
@@ -224,7 +241,7 @@ if (selected.length === 0) {
 
 const client = await connectTravelTools();
 try {
-  console.log(`Agent: ${providerName()}, ${AGENT}`);
+  console.log(`Agent: ${providerName()}, ${AGENT}, weather-now workflow ${WEATHER_WORKFLOW_ON && AGENT === "single" ? "on" : "off"}`);
   if (OUTAGE) console.log("Open-Meteo simulated as down (OPEN_METEO_DOWN=1).");
   console.log(`Running ${selected.length} questions, each ${RUNS} times.\n`);
   const summary: { name: string; passed: number }[] = [];

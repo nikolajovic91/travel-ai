@@ -6,8 +6,8 @@ import type { ChatView, StreamEvent } from "../shared/api.ts";
 
 import { EmptyAnswerError, runAgent, type AgentEvent } from "./agent/agent.ts";
 import { compactHistory, NO_SUMMARY, summarizeWithModel, withSummary } from "./agent/history.ts";
-import { providerName } from "./agent/provider.ts";
-import { connectTravelTools } from "./agent/mcp-tools.ts";
+import { callModel, providerName } from "./agent/provider.ts";
+import { connectTravelTools, runMcpTool } from "./agent/mcp-tools.ts";
 import { teamAgent } from "./agent/team.ts";
 import { travelAgent } from "./agent/travel-agent.ts";
 import {
@@ -24,6 +24,7 @@ import { loadPendingAction, resolvePendingAction, savePendingAction } from "./db
 import { toMessageViews } from "./db/chat-view.ts";
 import { buildItinerary } from "./itinerary/build-itinerary.ts";
 import { ItineraryRequest } from "./itinerary/schema.ts";
+import { tryWeatherNow } from "./workflows/weather-now.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -161,6 +162,29 @@ async function streamTurn(
       send(event);
     };
 
+    // "The weather in X now" is a workflow, not an agent turn: a router call,
+    // get_weather called by code, and a template. Anything else, or a tool
+    // error, goes on to the agent below (ADR-0004).
+    const mode = process.env.AGENT_MODE;
+    const teamMode = mode === "team" || mode === "handoff";
+    if (question && !teamMode && typeof question.content === "string") {
+      const routed = await tryWeatherNow(question.content, callModel, (name, input) =>
+        runMcpTool(travelTools, name, input),
+      );
+      if (routed) {
+        onEvent({ type: "usage", usage: routed.usage });
+        console.log(`Weather-now workflow: ${routed.handled ? `answered (${routed.city})` : routed.reason}`);
+      }
+      if (routed?.handled) {
+        onEvent({ type: "text", text: routed.answer });
+        if (chatId) {
+          appendMessages(chatId, [...all.slice(savedCount), { role: "assistant", content: routed.answer }]);
+        }
+        send({ type: "done" });
+        return true;
+      }
+    }
+
     // A long history is cut: its older part becomes a summary, stored with the
     // chat, and only the rest is sent. Messages are always saved in full.
     const compacted = await compactHistory(
@@ -178,9 +202,8 @@ async function streamTurn(
 
     // The team gets the question as its task. A turn after a confirmation has
     // no new question; only the single agent can ask for confirmation.
-    const mode = process.env.AGENT_MODE;
     const agent =
-      question && (mode === "team" || mode === "handoff")
+      question && teamMode
         ? await teamAgent(
             travelTools,
             onEvent,

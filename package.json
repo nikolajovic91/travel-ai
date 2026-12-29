@@ -15,7 +15,8 @@
     "eval": "tsx --env-file-if-exists=.env server/evals/run-evals.ts",
     "eval:itinerary": "tsx --env-file-if-exists=.env server/evals/run-itinerary-evals.ts",
     "measure": "tsx --env-file-if-exists=.env server/agent/measure-usage.ts",
-    "test": "tsx --test \"server/**/*.test.ts\""
+    "test": "tsx --test \"server/**/*.test.ts\"",
+    "compare:weather-now": "tsx --env-file-if-exists=.env server/workflows/compare-weather-now.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
