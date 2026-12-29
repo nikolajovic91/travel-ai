@@ -157,6 +157,7 @@ Token counts from Ollama are not comparable with Claude's: Ollama seems to count
 | 2026-12-28 | gemma4 | Full eval with the booking tool, 19 cases | **53/57 (93%)** (predicted 54/57), 22.4 s per run; both booking cases 3/3, "long conversation" 3/3; "flying on Saturday, Rome" 0/3 |
 | 2026-12-28 | gemma4 | "flying on Saturday, Rome", 10 runs, the code before the booking tool vs with it | **5/10 vs 4/10**: the booking tool is not the cause. The same code passed 9/10 on 24 Dec; this Saturday is 2 Jan, past the new year, and the model asks for "the full date" |
 | 2026-12-29 | gemma4 | "Weather in X now" as a workflow (router → `get_weather` → template) vs the agent, 4 questions × 10 runs (`npm run compare:weather-now`) | Workflow **40/40**, ~2 s median, 1 model call; agent 36/40, ~5 s, 2.1 calls (predicted 18/20 each, 2x faster). Router sent **0/40** other questions to the workflow ([ADR-0004](docs/decisions/0004-weather-now-workflow.md)) |
+| 2026-12-29 | gemma4 | Full eval with the weather-now workflow in front of the agent, 19 cases | **53/57 (93%)**, same as before, 14.0 s per run; no weather question was sent to the workflow by mistake. Failures: "weather on Saturday, Paris" 1/3 (the model returned `<\|tool_response>`), "long conversation" 0/3 (no tool call). "Flying on Saturday, Rome" 3/3 with no change to its code |
 
 ### Itinerary eval
 
